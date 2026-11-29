@@ -38,7 +38,7 @@
           <!-- Title -->
           <div class="title-row">
             <h1 class="title-row__heading">Shop</h1>
-            <span class="title-row__subtitle">Showing 8 of 24 items</span>
+            <span class="title-row__subtitle">Loading products…</span>
           </div>
 
           <div class="divider"></div>
@@ -60,179 +60,25 @@
             </select>
           </div>
 
-          <!-- Categories -->
-          <div class="categories">
+          <!-- Categories (synced dynamically from shared backend API) -->
+          <div class="categories" id="shop-categories">
             <button class="chip chip--active" data-category="all" type="button">
               All
             </button>
-            <button class="chip" data-category="cellphone" type="button">
-              Cellphone
-            </button>
-            <button class="chip" data-category="laptop" type="button">
-              Laptop
-            </button>
-            <button class="chip" data-category="airbuds" type="button">
-              Airbuds
-            </button>
-            <button class="chip" data-category="charger" type="button">
-              Charger
-            </button>
-            <button class="chip" data-category="powerbank" type="button">
-              Powerbank
-            </button>
           </div>
 
-          <!-- Products Grid -->
+          <!-- Products Grid (loaded dynamically from shared backend API) -->
           <div class="products">
-            <!-- Row 1 -->
             <div class="product-row">
-              <div class="product-card" data-product-id="1">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Smartphone X</span>
-                  <span class="product-card__price">₱12,990</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="2">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Galaxy A Series</span>
-                  <span class="product-card__price">₱9,490</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  ✓ Added
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="3">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Everyday Laptop</span>
-                  <span class="product-card__price">₱24,990</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="4">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Wireless Earbuds</span>
-                  <span class="product-card__price">₱1,299</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-            </div>
-
-            <!-- Row 2 -->
-            <div class="product-row">
-              <div class="product-card" data-product-id="5">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Fast Charger 65W</span>
-                  <span class="product-card__price">₱899</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="6">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Powerbank 20,000mAh</span>
-                  <span class="product-card__price">₱1,499</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="7">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">Gaming Laptop Pro</span>
-                  <span class="product-card__price">₱54,990</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
-
-              <div class="product-card" data-product-id="8">
-                <div class="product-card__image">
-                  <span class="product-card__image-placeholder">Image</span>
-                  <span class="stock-badge">In Stock</span>
-                </div>
-                <div class="product-card__details">
-                  <span class="product-card__brand">Brand</span>
-                  <span class="product-card__name">USB-C Cable Braided</span>
-                  <span class="product-card__price">₱299</span>
-                </div>
-                <button class="btn btn--primary btn--add-to-cart" type="button">
-                  Add to Cart
-                </button>
-              </div>
+              <div class="product-card product-card--skeleton"></div>
+              <div class="product-card product-card--skeleton"></div>
+              <div class="product-card product-card--skeleton"></div>
+              <div class="product-card product-card--skeleton"></div>
             </div>
           </div>
 
           <!-- Pagination -->
-          <div class="pagination">
-            <button class="pagination__btn" data-page="prev" type="button">
-              ‹
-            </button>
-            <button
-              class="pagination__btn pagination__btn--active"
-              data-page="1"
-              type="button"
-            >
-              1
-            </button>
-            <button class="pagination__btn" data-page="2" type="button">
-              2
-            </button>
-            <button class="pagination__btn" data-page="3" type="button">
-              3
-            </button>
-            <button class="pagination__btn" data-page="next" type="button">
-              ›
-            </button>
-          </div>
+          <div class="pagination"></div>
         </div>
       </div>
     </main>
