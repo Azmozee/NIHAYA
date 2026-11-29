@@ -1,32 +1,34 @@
 # NIHAYA
 
-Frontend repository for the NIHAYA storefront and admin portal.
+Full-stack NIHAYA Storefront (Customer Website), Admin Dashboard, and Shared Backend API + SQLite Database.
 
 ## Structure
 
 ```
 NIHAYA/
-├── customer/           # Customer-facing website
-│   ├── index.html
-│   ├── shop.html
-│   ├── css/
-│   ├── js/
-│   └── assets/
-├── admin/              # Admin website
+├── backend/                # Shared Node.js REST API + SQLite database
+│   ├── server.js           # HTTP server (API + uploads + static admin/customer)
+│   ├── db.js               # SQLite schema & helpers (node:sqlite)
+│   ├── .env.example        # Environment configuration template
+│   ├── .env                # Local secrets & admin bootstrap (gitignored)
+│   ├── data/nihaya.db      # Shared SQLite database (gitignored)
+│   └── uploads/            # Uploaded product, category & profile images (gitignored)
+├── admin/                  # Admin Dashboard (HTML/CSS/JS)
+├── customer/               # Customer Website (HTML/CSS/JS)
 ├── .gitignore
 └── README.md
 ```
 
-## Run locally
+## Run Locally
 
-Serve either site from its folder:
+1. Copy `backend/.env.example` to `backend/.env` and set your admin credentials (already created locally and gitignored).
+2. Start the shared backend server (requires Node.js 22.5+):
 
 ```bash
-# Customer website
-cd customer
-python3 -m http.server 8000
-
-# Admin website
-cd admin
-python3 -m http.server 8001
+node backend/server.js
 ```
+
+3. Open either portal in your browser:
+   - **Customer Website:** `http://localhost:5000/customer/`
+   - **Admin Dashboard:** `http://localhost:5000/admin/`
+   - **Shared REST API:** `http://localhost:5000/api`

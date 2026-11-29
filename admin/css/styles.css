@@ -2023,3 +2023,68 @@ body[data-page]:not(.auth-ready) #app-shell {
   display: none;
 }
 
+/* Product Visibility Controls (Add/Edit Product & All Products Table) */
+.visibility-panel {
+  background: var(--surface-soft, #f4faf6);
+  border: 1px solid #d7e8de;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.visibility-select {
+  appearance: none;
+  border-radius: 999px;
+  padding: 6px 26px 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 10px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.visibility-select.vis-published {
+  background-color: #e6f6ec;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.visibility-select.vis-hidden {
+  background-color: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+#confirm-root {
+  z-index: 70;
+}
+
+.figma-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-box.modal-figma-order .modal-body,
+.modal-box.modal-figma-customer .modal-body {
+  overflow-y: auto;
+  max-height: 86vh;
+}
+
+.order-proof-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  font-size: 13px;
+}
+
+.visibility-select.vis-out {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+

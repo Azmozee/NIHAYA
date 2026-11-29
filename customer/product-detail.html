@@ -33,15 +33,18 @@
 
     <!-- Body -->
     <main class="page-body">
-      <div class="card card--medium" data-product-id="1">
+      <div class="card card--medium" id="product-detail-card" data-product-id="">
         <div class="card__inner">
-          <div class="product-detail">
-            <!-- Product Image -->
-            <div class="product-detail__image">
-              <span style="font-size: 14px; color: var(--color-text-muted)"
-                >Image</span
-              >
-              <span class="stock-badge">In Stock</span>
+          <div class="product-detail" id="product-detail-content">
+            <!-- Product Media (Main Image + Gallery Thumbnails) -->
+            <div class="product-detail__media">
+              <div class="product-detail__image" id="product-detail-image">
+                <span style="font-size: 14px; color: var(--color-text-muted)"
+                  >Loading image…</span
+                >
+                <span class="stock-badge">Loading</span>
+              </div>
+              <div class="product-detail__gallery" id="product-detail-gallery"></div>
             </div>
 
             <!-- Product Info -->
@@ -53,20 +56,19 @@
               >
                 <span>&larr;</span> Back to Shop
               </a>
-              <span class="product-detail__breadcrumb">Shop / Cellphone</span>
+              <span class="product-detail__breadcrumb">Shop</span>
               <div>
-                <span class="product-detail__brand">Brand</span>
-                <h1 class="product-detail__name">Smartphone X</h1>
+                <span class="product-detail__brand"></span>
+                <h1 class="product-detail__name">Loading product…</h1>
               </div>
-              <span class="product-detail__price">₱12,990</span>
-              <p class="product-detail__desc">
-                Product description goes here: key features, what is in the box,
-                and warranty details.
-              </p>
+              <span class="product-detail__price"></span>
+              <span class="product-detail__stock-meta" id="product-detail-stock-meta"></span>
+              <p class="product-detail__desc"></p>
+              <div class="product-detail__extra" id="product-detail-extra"></div>
 
               <div class="divider"></div>
 
-              <div>
+              <div id="product-detail-qty-wrap">
                 <p class="product-detail__qty-label">Quantity</p>
                 <div class="quantity-control">
                   <span

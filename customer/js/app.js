@@ -1,194 +1,85 @@
-// API Configuration (Replace with actual backend URLs)
-const API_BASE_URL = "";
+// API Configuration — Shared Backend & Database with Admin Dashboard
+function resolveCustomerApiBase() {
+  const override = window.__NIHAYA_ENV__?.API_BASE_URL;
+  if (override) return String(override).replace(/\/+$/, "");
+  const { protocol, hostname, port, origin } = window.location;
+  if ((protocol === "http:" || protocol === "https:") && port === "5000") {
+    return `${origin}/api`;
+  }
+  if ((protocol === "http:" || protocol === "https:") && hostname === "127.0.0.1") {
+    return "http://127.0.0.1:5000/api";
+  }
+  if ((protocol === "http:" || protocol === "https:") && hostname === "localhost") {
+    return "http://localhost:5000/api";
+  }
+  if (hostname && (protocol === "http:" || protocol === "https:")) {
+    return `${origin}/api`;
+  }
+  return "http://localhost:5000/api";
+}
+
+const API_BASE_URL = resolveCustomerApiBase();
+const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
 const API = {
   products: {
-    list: (params) => `${API_BASE_URL}/products?${new URLSearchParams(params)}`,
-    detail: (id) => `${API_BASE_URL}/products/${id}`,
+    list: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return `${API_BASE_URL}/public/products${qs ? `?${qs}` : ""}`;
+    },
+    featured: () => `${API_BASE_URL}/public/products/featured`,
+    detail: (id) => `${API_BASE_URL}/public/products/${encodeURIComponent(id)}`,
     search: (query) =>
-      `${API_BASE_URL}/products/search?q=${encodeURIComponent(query)}`,
-  },
-  cart: {
-    get: () => `${API_BASE_URL}/cart`,
-    add: () => `${API_BASE_URL}/cart/items`,
-    update: (id) => `${API_BASE_URL}/cart/items/${id}`,
-    remove: (id) => `${API_BASE_URL}/cart/items/${id}`,
+      `${API_BASE_URL}/public/products?q=${encodeURIComponent(query)}`,
   },
   checkout: {
-    create: () => `${API_BASE_URL}/orders`,
-    validate: () => `${API_BASE_URL}/orders/validate`,
+    create: () => `${API_BASE_URL}/public/orders`,
+    status: (id, token) =>
+      `${API_BASE_URL}/public/orders/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
   },
   categories: {
-    list: () => `${API_BASE_URL}/categories`,
+    list: () => `${API_BASE_URL}/public/categories`,
   },
 };
 
-// Store Mock Data (Full product catalog for instant interactivity)
+/** Resolves relative `/uploads/...` media paths returned by the shared backend. */
+function resolveMediaUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("data:") || /^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/")) return `${API_ORIGIN}${trimmed}`;
+  return trimmed;
+}
 
-const MOCK_PRODUCTS = [
-  {
-    id: "1",
-    name: "Smartphone X",
-    brand: "Brand",
-    category: "cellphone",
-    price: 12990,
-    inStock: true,
-    featured: true, // shown in homepage hero spotlight
-    description: "5G speed, long-life battery, and a crisp OLED display.",
-    sales: 120,
-    date: "2026-03-01",
-  },
-  {
-    id: "2",
-    name: "Galaxy A Series",
-    brand: "Brand",
-    category: "cellphone",
-    price: 9490,
-    inStock: true,
-    sales: 95,
-    date: "2026-02-15",
-  },
-  {
-    id: "3",
-    name: "Everyday Laptop",
-    brand: "Brand",
-    category: "laptop",
-    price: 24990,
-    inStock: true,
-    sales: 70,
-    date: "2026-01-20",
-  },
-  {
-    id: "4",
-    name: "Wireless Earbuds",
-    brand: "Brand",
-    category: "airbuds",
-    price: 1299,
-    inStock: true,
-    sales: 150,
-    date: "2026-03-10",
-  },
-  {
-    id: "5",
-    name: "Fast Charger 65W",
-    brand: "Brand",
-    category: "charger",
-    price: 899,
-    inStock: true,
-    sales: 85,
-    date: "2026-02-28",
-  },
-  {
-    id: "6",
-    name: "Powerbank 20,000mAh",
-    brand: "Brand",
-    category: "powerbank",
-    price: 1499,
-    inStock: true,
-    sales: 110,
-    date: "2026-03-05",
-  },
-  {
-    id: "7",
-    name: "Gaming Laptop Pro",
-    brand: "Brand",
-    category: "laptop",
-    price: 54990,
-    inStock: true,
-    sales: 40,
-    date: "2026-01-10",
-  },
-  {
-    id: "8",
-    name: "USB-C Cable Braided",
-    brand: "Brand",
-    category: "charger",
-    price: 299,
-    inStock: true,
-    sales: 200,
-    date: "2026-03-12",
-  },
-  {
-    id: "9",
-    name: "Pro Max Smartphone",
-    brand: "Brand",
-    category: "cellphone",
-    price: 45990,
-    inStock: true,
-    sales: 80,
-    date: "2026-02-10",
-  },
-  {
-    id: "10",
-    name: "Compact Ultra Laptop",
-    brand: "Brand",
-    category: "laptop",
-    price: 38990,
-    inStock: true,
-    sales: 60,
-    date: "2026-02-22",
-  },
-  {
-    id: "11",
-    name: "Noise Cancelling Buds",
-    brand: "Brand",
-    category: "airbuds",
-    price: 2499,
-    inStock: true,
-    sales: 130,
-    date: "2026-03-08",
-  },
-  {
-    id: "12",
-    name: "Magnetic Wireless Powerbank",
-    brand: "Brand",
-    category: "powerbank",
-    price: 1899,
-    inStock: true,
-    sales: 90,
-    date: "2026-02-18",
-  },
-  {
-    id: "13",
-    name: "Dual Port Wall Charger",
-    brand: "Brand",
-    category: "charger",
-    price: 699,
-    inStock: true,
-    sales: 105,
-    date: "2026-01-25",
-  },
-  {
-    id: "14",
-    name: "Budget Friendly Phone",
-    brand: "Brand",
-    category: "cellphone",
-    price: 5990,
-    inStock: false,
-    sales: 50,
-    date: "2026-01-15",
-  },
-  {
-    id: "15",
-    name: "Studio Earbuds with ANC",
-    brand: "Brand",
-    category: "airbuds",
-    price: 3499,
-    inStock: true,
-    sales: 65,
-    date: "2026-02-05",
-  },
-  {
-    id: "16",
-    name: "High-Speed 100W GaN Charger",
-    brand: "Brand",
-    category: "charger",
-    price: 1599,
-    inStock: true,
-    sales: 75,
-    date: "2026-03-02",
-  },
-];
+/** Normalizes a product record from the shared backend API for customer rendering. */
+function normalizeProduct(p) {
+  if (!p || typeof p !== "object") return null;
+  const stock = Math.max(0, Number(p.stock) || 0);
+  const visibilityStatus = p.visibilityStatus || (stock > 0 ? "Published" : "Out of Stock");
+  const inStock = visibilityStatus === "Published" && stock > 0;
+  return {
+    id: String(p.id),
+    name: p.name || "Untitled Product",
+    brand: p.brand || p.specs?.brand || "NIHAYA",
+    category: p.category || "General",
+    categorySlug: (p.categorySlug || p.category || "").toLowerCase(),
+    price: Number(p.price) || 0,
+    stock,
+    inStock,
+    visibilityStatus,
+    featured: Boolean(p.featured),
+    description: p.description || "",
+    boxContents: p.boxContents || "",
+    specs: p.specs && typeof p.specs === "object" ? p.specs : {},
+    image: resolveMediaUrl(p.image),
+    gallery: Array.isArray(p.gallery)
+      ? p.gallery.map(resolveMediaUrl).filter(Boolean)
+      : [],
+    sales: Number(p.sales) || 0,
+    date: p.createdAt || new Date().toISOString(),
+  };
+}
 
 // State Management
 
@@ -222,11 +113,14 @@ const AppState = {
     ),
   },
   shop: {
-    products: [...MOCK_PRODUCTS],
+    products: [],
+    categories: [],
+    loaded: false,
+    error: null,
     activeCategory: "all",
     currentPage: 1,
     pageSize: 8,
-    totalPages: 2,
+    totalPages: 1,
     searchQuery: "",
     sortBy: "best-selling",
     filterStockOnly: false,
@@ -250,32 +144,35 @@ const AppState = {
 
 // Format number as Philippine Peso currency (PHP)
 function formatCurrency(amount) {
-  return "₱" + Number(amount).toLocaleString("en-PH");
+  return "₱" + Number(amount || 0).toLocaleString("en-PH");
 }
 
-// Generic fetch wrapper for backend API calls
+// Generic fetch wrapper for shared backend API calls
 async function apiRequest(url, options = {}) {
-  try {
-    const response = await fetch(url, {
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
-      ...options,
-    });
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+    },
+    ...options,
+  });
 
-    if (!response.ok) {
-      throw new Error(`API Error: ${response.status} ${response.statusText}`);
-    }
+  const contentType = response.headers.get("content-type") || "";
+  const payload = contentType.includes("application/json")
+    ? await response.json().catch(() => null)
+    : await response.text().catch(() => "");
 
-    return await response.json();
-  } catch (error) {
-    console.warn(
-      "API Request Failed or backend offline, using client state:",
-      error,
-    );
-    throw error;
+  if (!response.ok) {
+    const msg =
+      (payload && typeof payload === "object" && payload.message) ||
+      `Request failed (${response.status})`;
+    const err = new Error(msg);
+    err.status = response.status;
+    throw err;
   }
+
+  return payload;
 }
 
 // Escape text before injecting into innerHTML to prevent XSS
@@ -288,60 +185,50 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-// Product Service (single place the UI asks for product data)
-// - API_BASE_URL empty  -> uses MOCK_PRODUCTS (works offline, for demo)
-// - API_BASE_URL set    -> calls the backend; falls back to mock if it fails
-// Expected backend responses:
-//   GET /products/featured                     -> { id, name, brand, price, description?, inStock }
-//   GET /products?sort=best-selling&limit=4    -> [ { id, name, brand, category, price, inStock }, ... ]
-
+// Product Service — Fetches live published products exclusively from the shared backend database
 const ProductService = {
-  // Products loaded on this page, so Add to Cart can find backend items too
   cache: new Map(),
 
   remember(items) {
-    (Array.isArray(items) ? items : [items]).forEach((p) => {
-      if (p && p.id != null) this.cache.set(String(p.id), p);
+    const list = Array.isArray(items) ? items : items ? [items] : [];
+    list.forEach((raw) => {
+      const p = normalizeProduct(raw);
+      if (p && p.id) this.cache.set(String(p.id), p);
     });
-    return items;
+    return Array.isArray(items)
+      ? list.map((raw) => normalizeProduct(raw)).filter(Boolean)
+      : normalizeProduct(items);
   },
 
   find(id) {
-    return (
-      this.cache.get(String(id)) ||
-      MOCK_PRODUCTS.find((p) => p.id === String(id))
-    );
+    return this.cache.get(String(id)) || null;
   },
 
-  useBackend() {
-    return API_BASE_URL !== "";
+  async list(params = {}) {
+    const data = await apiRequest(API.products.list(params));
+    return this.remember(Array.isArray(data) ? data : []);
+  },
+
+  async getById(id) {
+    const data = await apiRequest(API.products.detail(id));
+    return this.remember(data);
   },
 
   async getFeatured() {
-    if (this.useBackend()) {
-      try {
-        return await apiRequest(`${API_BASE_URL}/products/featured`);
-      } catch (e) {}
-    }
-    // Mock: product flagged featured, else the best seller
-    return (
-      MOCK_PRODUCTS.find((p) => p.featured) ||
-      [...MOCK_PRODUCTS].sort((a, b) => b.sales - a.sales)[0]
-    );
+    const data = await apiRequest(API.products.featured());
+    return data ? this.remember(data) : null;
   },
 
   async getPopular(limit = 4) {
-    if (this.useBackend()) {
-      try {
-        return await apiRequest(
-          API.products.list({ sort: "best-selling", limit }),
-        );
-      } catch (e) {}
-    }
-    return [...MOCK_PRODUCTS]
-      .filter((p) => p.inStock)
-      .sort((a, b) => b.sales - a.sales)
-      .slice(0, limit);
+    const data = await apiRequest(
+      API.products.list({ sort: "best-selling", limit }),
+    );
+    return this.remember(Array.isArray(data) ? data : []);
+  },
+
+  async listCategories() {
+    const data = await apiRequest(API.categories.list());
+    return Array.isArray(data) ? data : [];
   },
 };
 
@@ -404,9 +291,12 @@ function applyShopFilters() {
 
   // 1. Filter by category
   if (AppState.shop.activeCategory && AppState.shop.activeCategory !== "all") {
+    const activeCat = AppState.shop.activeCategory.toLowerCase();
     filtered = filtered.filter(
       (p) =>
-        p.category.toLowerCase() === AppState.shop.activeCategory.toLowerCase(),
+        p.category.toLowerCase() === activeCat ||
+        p.categorySlug === activeCat ||
+        p.category.toLowerCase() + "s" === activeCat,
     );
   }
 
@@ -483,11 +373,19 @@ function renderProductGrid(items, container = null) {
   if (!productsContainer) return;
 
   if (items.length === 0) {
-    productsContainer.innerHTML = `
-      <div style="text-align:center; padding: 48px 16px; width: 100%; color: var(--color-text-muted);">
-        <p style="font-size: 20px; font-weight: 600; color: var(--color-text-dark); margin-bottom: 8px;">No products found</p>
-        <p style="font-size: 15px;">Try adjusting your search or category filter to find what you're looking for.</p>
-        <button class="btn btn--secondary" style="margin-top: 16px;" onclick="resetShopFilters()">Reset Filters</button>
+    const isEmptyStore = AppState.shop.products.length === 0 && !container;
+    productsContainer.innerHTML = isEmptyStore
+      ? `
+      <div class="store-state-box">
+        <p class="store-state-box__title">No products available yet</p>
+        <p class="store-state-box__desc">Published products added in the NIHAYA Admin Dashboard will appear here automatically.</p>
+      </div>
+    `
+      : `
+      <div class="store-state-box">
+        <p class="store-state-box__title">No products found</p>
+        <p class="store-state-box__desc">Try adjusting your search or category filter to find what you're looking for.</p>
+        ${!container ? '<button class="btn btn--secondary" onclick="resetShopFilters()">Reset Filters</button>' : ""}
       </div>
     `;
     return;
@@ -498,10 +396,13 @@ function renderProductGrid(items, container = null) {
     const isAdded = AppState.cart.items.some(
       (item) => item.id === String(product.id),
     );
+    const imgHtml = product.image
+      ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" />`
+      : `<span class="product-card__image-placeholder">No Image</span>`;
     html += `
-      <div class="product-card" data-product-id="${product.id}">
+      <div class="product-card" data-product-id="${escapeHtml(product.id)}">
         <div class="product-card__image">
-          <span class="product-card__image-placeholder">Image</span>
+          ${imgHtml}
           <span class="stock-badge ${product.inStock ? "" : "stock-badge--out"}">${product.inStock ? "In Stock" : "Out of Stock"}</span>
         </div>
         <div class="product-card__details">
@@ -795,7 +696,7 @@ function showToast(title, desc = "", actionText = null, actionHref = null) {
 // Add or remove item from cart
 async function addToCart(productId, button) {
   const product = ProductService.find(productId);
-  if (!product) return;
+  if (!product || !product.inStock) return;
 
   const existingIdx = AppState.cart.items.findIndex(
     (item) => item.id === String(productId),
@@ -816,6 +717,7 @@ async function addToCart(productId, button) {
       name: product.name,
       brand: product.brand,
       price: product.price,
+      image: product.image || "",
       quantity: 1,
       selected: true,
     });
@@ -872,18 +774,21 @@ function renderCartPage() {
   `;
 
   items.forEach((item) => {
+    const thumbHtml = item.image
+      ? `<img src="${escapeHtml(resolveMediaUrl(item.image))}" alt="${escapeHtml(item.name)}" />`
+      : `<span style="font-size:12px;color:var(--color-text-muted);">Image</span>`;
     html += `
-      <div class="cart-item" data-item-id="${item.id}" data-price="${item.price}">
+      <div class="cart-item" data-item-id="${escapeHtml(item.id)}" data-price="${item.price}">
         <div class="checkbox ${item.selected ? "checkbox--checked" : ""}" role="checkbox" aria-checked="${item.selected}" tabindex="0"></div>
         <div class="cart-item__image">
-          <span style="font-size:12px;color:var(--color-text-muted);">Image</span>
+          ${thumbHtml}
         </div>
         <div class="cart-item__info">
           <div class="cart-item__top">
-            <span class="cart-item__name">${item.name}</span>
+            <span class="cart-item__name">${escapeHtml(item.name)}</span>
             <span class="cart-item__price">${formatCurrency(item.price)}</span>
           </div>
-          <span class="cart-item__brand">${item.brand || "Brand"}</span>
+          <span class="cart-item__brand">${escapeHtml(item.brand || "NIHAYA")}</span>
           <div class="quantity-control">
             <span class="quantity-control__btn" role="button" aria-label="Decrease quantity">−</span>
             <span class="quantity-control__value">${item.quantity || 1}</span>
@@ -1076,10 +981,13 @@ function renderCheckoutSummary() {
   itemsToRender.forEach((item) => {
     const itemTotal = Number(item.price) * Number(item.quantity || 1);
     subtotal += itemTotal;
+    const thumbImg = item.image
+      ? `<img src="${escapeHtml(resolveMediaUrl(item.image))}" alt="" />`
+      : "";
     itemsHtml += `
       <div class="order-summary__item">
-        <div class="order-summary__thumb"></div>
-        <span class="order-summary__item-name">${item.name} × ${item.quantity || 1}</span>
+        <div class="order-summary__thumb">${thumbImg}</div>
+        <span class="order-summary__item-name">${escapeHtml(item.name)} × ${item.quantity || 1}</span>
         <span class="order-summary__item-price">${formatCurrency(itemTotal)}</span>
       </div>
     `;
@@ -1545,65 +1453,110 @@ function placeOrder() {
   submitPaymentAndOrder();
 }
 
-// Step 3: Validate proof of payment and finalize order
+// Helper: read an uploaded File as a data URL for backend JSON submission
+function readFileAsDataUrl(file) {
+  return new Promise((resolve) => {
+    if (!file) return resolve("");
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+// Step 3: Validate proof of payment and submit order to the shared backend database
 async function submitPaymentAndOrder() {
   if (!validateProofOfPayment()) {
     return;
   }
 
-  const formData = {
-    email:
-      AppState.checkout.formData.email ||
-      sessionStorage.getItem("nihaya_customer_email") ||
-      "",
-    fullName: document.querySelector('#checkout-step-2 [data-field="fullname"]')
-      ?.value,
-    mobileNumber: document.querySelector(
-      '#checkout-step-2 [data-field="mobile"]',
-    )?.value,
-    deliveryAddress: document.querySelector(
-      '#checkout-step-2 [data-field="address"]',
-    )?.value,
-    notes: document.querySelector('#checkout-step-2 [data-field="notes"]')
-      ?.value,
-    paymentMethod: AppState.checkout.paymentMethod,
-    proofOfPayment: AppState.checkout.proofOfPayment,
-  };
-
-  // Ready-to-send multipart FormData payload for backend POST /orders
-  const orderPayload = new FormData();
-  orderPayload.append("email", formData.email);
-  orderPayload.append("fullName", formData.fullName || "");
-  orderPayload.append("mobileNumber", formData.mobileNumber || "");
-  orderPayload.append("deliveryAddress", formData.deliveryAddress || "");
-  orderPayload.append("notes", formData.notes || "");
-  orderPayload.append("paymentMethod", formData.paymentMethod);
-  if (formData.proofOfPayment) {
-    orderPayload.append("proofOfPayment", formData.proofOfPayment);
+  const confirmBtn = document.getElementById("btn-confirm-payment");
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Submitting order...";
   }
-  // Backend integration: await fetch(API.checkout.create(), { method: "POST", body: orderPayload });
 
-  sessionStorage.setItem(
-    "nihaya_order",
-    JSON.stringify({
-      orderNumber: "#NHY-" + Math.floor(10000 + Math.random() * 90000),
+  try {
+    const selectedItems = AppState.cart.items.filter((i) => i.selected);
+    const itemsToOrder =
+      selectedItems.length > 0 ? selectedItems : AppState.cart.items;
+
+    const proofDataUrl = AppState.checkout.proofOfPayment
+      ? await readFileAsDataUrl(AppState.checkout.proofOfPayment)
+      : "";
+
+    const payload = {
+      email:
+        AppState.checkout.formData.email ||
+        sessionStorage.getItem("nihaya_customer_email") ||
+        "",
+      fullName:
+        document.querySelector('#checkout-step-2 [data-field="fullname"]')
+          ?.value || "",
+      mobileNumber:
+        document.querySelector('#checkout-step-2 [data-field="mobile"]')
+          ?.value || "",
+      deliveryAddress:
+        document.querySelector('#checkout-step-2 [data-field="address"]')
+          ?.value || "",
+      notes:
+        document.querySelector('#checkout-step-2 [data-field="notes"]')?.value ||
+        "",
       paymentMethod: AppState.checkout.paymentMethod.toUpperCase(),
-      proofFileName: formData.proofOfPayment?.name || "",
-      email: formData.email,
-      total:
-        document.querySelector(
-          "#checkout-step-2 .order-summary__total .order-summary__value",
-        )?.textContent || "₱22,730",
-      date: new Date().toLocaleDateString(),
-    }),
-  );
+      proofOfPayment: proofDataUrl,
+      items: itemsToOrder.map((i) => ({
+        id: i.id,
+        name: i.name,
+        quantity: Number(i.quantity || 1),
+      })),
+    };
 
-  AppState.checkout.proofOfPayment = null;
-  AppState.cart.items = [];
-  AppState.cart.selectedIds.clear();
-  saveCart([]);
+    // Reuse one idempotency key per checkout attempt to prevent duplicate orders on retries/double-clicks
+    if (!AppState.checkout.idempotencyKey) {
+      AppState.checkout.idempotencyKey =
+        "ord_" +
+        Date.now().toString(36) +
+        "_" +
+        Math.random().toString(36).slice(2, 12);
+    }
 
-  window.location.href = "order-confirmation.html";
+    const createdOrder = await apiRequest(API.checkout.create(), {
+      method: "POST",
+      headers: { "Idempotency-Key": AppState.checkout.idempotencyKey },
+      body: JSON.stringify(payload),
+    });
+
+    sessionStorage.setItem(
+      "nihaya_order",
+      JSON.stringify({
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber || `#${createdOrder.id}`,
+        trackingToken: createdOrder.trackingToken || "",
+        status: createdOrder.status || "Pending",
+        paymentStatus: createdOrder.paymentStatus || "Payment Pending",
+        paymentMethod: createdOrder.paymentMethod,
+        total: formatCurrency(createdOrder.total),
+        date: createdOrder.date || new Date().toLocaleDateString(),
+      }),
+    );
+
+    AppState.checkout.idempotencyKey = null;
+    AppState.checkout.proofOfPayment = null;
+    AppState.cart.items = [];
+    AppState.cart.selectedIds.clear();
+    saveCart([]);
+
+    window.location.href = "order-confirmation.html";
+  } catch (err) {
+    setProofError(
+      err.message ||
+        "Unable to submit your order. Please verify the store server is running and try again.",
+    );
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "Confirm & Submit Order";
+    }
+  }
 }
 
 // Attach click handler to Place Order button
@@ -1617,20 +1570,41 @@ function initPlaceOrder() {
   }
 }
 
-// Order Confirmation Page
+// Order Confirmation Page — Fetches live Order Status & Payment Status from shared backend
 
-function initOrderConfirmation() {
+async function initOrderConfirmation() {
   const savedOrder = sessionStorage.getItem("nihaya_order");
-  if (savedOrder) {
-    try {
-      const order = JSON.parse(savedOrder);
-      const numEl = document.getElementById("confirm-order-number");
-      const payEl = document.getElementById("confirm-payment-method");
-      const totalEl = document.getElementById("confirm-total");
-      if (numEl) numEl.textContent = order.orderNumber;
-      if (payEl) payEl.textContent = order.paymentMethod;
-      if (totalEl) totalEl.textContent = order.total;
-    } catch (e) {}
+  if (!savedOrder) return;
+
+  try {
+    const order = JSON.parse(savedOrder);
+    const numEl = document.getElementById("confirm-order-number");
+    const statusEl = document.getElementById("confirm-order-status");
+    const payStatusEl = document.getElementById("confirm-payment-status");
+    const payEl = document.getElementById("confirm-payment-method");
+    const totalEl = document.getElementById("confirm-total");
+
+    if (numEl) numEl.textContent = order.orderNumber || "—";
+    if (statusEl) statusEl.textContent = order.status || "Pending";
+    if (payStatusEl) payStatusEl.textContent = order.paymentStatus || "Payment Pending";
+    if (payEl) payEl.textContent = order.paymentMethod || "—";
+    if (totalEl) totalEl.textContent = order.total || "—";
+
+    // Sync live order & payment status from the shared database using the order's secret trackingToken
+    if (order.orderId && order.trackingToken) {
+      const live = await apiRequest(
+        API.checkout.status(order.orderId, order.trackingToken),
+      );
+      if (live) {
+        if (numEl) numEl.textContent = live.orderNumber || `#${live.id}`;
+        if (statusEl) statusEl.textContent = live.status;
+        if (payStatusEl) payStatusEl.textContent = live.paymentStatus;
+        if (payEl) payEl.textContent = live.paymentMethod;
+        if (totalEl) totalEl.textContent = formatCurrency(live.total);
+      }
+    }
+  } catch (e) {
+    // Keep cached confirmation summary if offline
   }
 }
 
@@ -1704,32 +1678,155 @@ function initSearchPage() {
   }
 }
 
-// Product Detail Page Functions
+// Product Detail Page Functions — Always fetches latest product details from shared backend
 
-function initProductDetail() {
+async function initProductDetail() {
   const urlParams = new URLSearchParams(window.location.search);
-  const productId = urlParams.get("id") || "1";
+  const productId = urlParams.get("id");
+  const detailContainer = document.getElementById("product-detail-content");
+  const cardEl = document.getElementById("product-detail-card") || document.querySelector(".card[data-product-id]");
 
-  const product =
-    MOCK_PRODUCTS.find((p) => p.id === String(productId)) || MOCK_PRODUCTS[0];
+  if (!productId) {
+    if (detailContainer) {
+      detailContainer.innerHTML = `
+        <div class="store-state-box">
+          <p class="store-state-box__title">No product selected</p>
+          <p class="store-state-box__desc">Browse our shop to view available products.</p>
+          <a href="shop.html" class="btn btn--primary">Back to Shop</a>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  let product = null;
+  try {
+    product = await ProductService.getById(productId);
+  } catch (err) {
+    if (detailContainer) {
+      const notFound = err && err.status === 404;
+      detailContainer.innerHTML = `
+        <div class="store-state-box">
+          <p class="store-state-box__title">${notFound ? "Product Unavailable" : "Unable to load product"}</p>
+          <p class="store-state-box__desc">${escapeHtml(
+            notFound
+              ? "This product may have been hidden or removed from our store."
+              : err.message || "Could not connect to the store server. Please try again.",
+          )}</p>
+          <a href="shop.html" class="btn btn--primary">Back to Shop</a>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  if (!product) return;
 
   // Populate dynamic product details
   const nameEl = document.querySelector(".product-detail__name");
   const brandEl = document.querySelector(".product-detail__brand");
   const priceEl = document.querySelector(".product-detail__price");
+  const descEl = document.querySelector(".product-detail__desc");
   const breadcrumbEl = document.querySelector(".product-detail__breadcrumb");
-  const stockEl = document.querySelector(".product-detail .stock-badge");
-  const cardEl = document.querySelector(".card[data-product-id]");
+  const imageBox = document.getElementById("product-detail-image") || document.querySelector(".product-detail__image");
+  const galleryBox = document.getElementById("product-detail-gallery");
+  const stockMetaEl = document.getElementById("product-detail-stock-meta");
+  const extraEl = document.getElementById("product-detail-extra");
+  const qtyWrapEl = document.getElementById("product-detail-qty-wrap");
 
   if (cardEl) cardEl.dataset.productId = product.id;
   if (nameEl) nameEl.textContent = product.name;
   if (brandEl) brandEl.textContent = product.brand;
   if (priceEl) priceEl.textContent = formatCurrency(product.price);
+  if (descEl) {
+    descEl.textContent =
+      product.description ||
+      "Authentic unit from NIHAYA Daet with guaranteed local store warranty.";
+  }
+
+  if (stockMetaEl) {
+    if (product.inStock) {
+      stockMetaEl.textContent = `${product.stock} ${product.stock === 1 ? "unit" : "units"} available in stock`;
+      stockMetaEl.className = "product-detail__stock-meta";
+    } else {
+      stockMetaEl.textContent = "Out of Stock — Currently unavailable for purchase";
+      stockMetaEl.className = "product-detail__stock-meta product-detail__stock-meta--out";
+    }
+  }
+
+  // Render main image + interactive gallery thumbnails
+  const allImages = [product.image, ...(product.gallery || [])].filter(Boolean);
+  let activeImage = allImages[0] || "";
+
+  function renderDetailImage() {
+    if (!imageBox) return;
+    const badgeHtml = `<span class="stock-badge ${product.inStock ? "" : "stock-badge--out"}">${product.inStock ? "In Stock" : "Out of Stock"}</span>`;
+    imageBox.innerHTML = activeImage
+      ? `<img src="${escapeHtml(activeImage)}" alt="${escapeHtml(product.name)}" />${badgeHtml}`
+      : `<span style="font-size: 14px; color: var(--color-text-muted)">No Image</span>${badgeHtml}`;
+  }
+
+  renderDetailImage();
+
+  if (galleryBox) {
+    if (allImages.length > 1) {
+      galleryBox.innerHTML = allImages
+        .map(
+          (imgUrl, idx) => `
+          <button type="button" class="product-detail__thumb ${idx === 0 ? "product-detail__thumb--active" : ""}" data-thumb-idx="${idx}" aria-label="View image ${idx + 1}">
+            <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(product.name)} photo ${idx + 1}" />
+          </button>
+        `,
+        )
+        .join("");
+
+      galleryBox.querySelectorAll("[data-thumb-idx]").forEach((thumbBtn) => {
+        thumbBtn.addEventListener("click", () => {
+          const idx = Number(thumbBtn.dataset.thumbIdx);
+          activeImage = allImages[idx] || activeImage;
+          galleryBox
+            .querySelectorAll(".product-detail__thumb")
+            .forEach((b) => b.classList.remove("product-detail__thumb--active"));
+          thumbBtn.classList.add("product-detail__thumb--active");
+          renderDetailImage();
+        });
+      });
+    } else {
+      galleryBox.innerHTML = "";
+    }
+  }
+
+  // Render box contents & specifications if provided by admin
+  if (extraEl) {
+    let extraHtml = "";
+    if (product.boxContents) {
+      extraHtml += `<div class="product-detail__box"><strong>In the box:</strong> ${escapeHtml(product.boxContents)}</div>`;
+    }
+    const specEntries = Object.entries(product.specs || {}).filter(
+      ([, v]) => String(v || "").trim() !== "",
+    );
+    if (specEntries.length > 0) {
+      extraHtml += `
+        <div class="product-detail__specs">
+          ${specEntries
+            .map(
+              ([k, v]) => `
+            <div class="product-detail__spec-item">
+              <span class="product-detail__spec-label">${escapeHtml(k)}</span>
+              <span class="product-detail__spec-val">${escapeHtml(v)}</span>
+            </div>
+          `,
+            )
+            .join("")}
+        </div>
+      `;
+    }
+    extraEl.innerHTML = extraHtml;
+  }
+
   if (breadcrumbEl) {
-    const catLabel = product.category
-      ? product.category.charAt(0).toUpperCase() + product.category.slice(1)
-      : "Shop";
-    breadcrumbEl.innerHTML = `<a href="shop.html" style="color:inherit;text-decoration:none;">Shop</a> / <a href="shop.html?category=${encodeURIComponent(product.category || "all")}" style="color:inherit;text-decoration:underline;">${catLabel}</a>`;
+    const catLabel = product.category || "Shop";
+    breadcrumbEl.innerHTML = `<a href="shop.html" style="color:inherit;text-decoration:none;">Shop</a> / <a href="shop.html?category=${encodeURIComponent(product.categorySlug || "all")}" style="color:inherit;text-decoration:underline;">${escapeHtml(catLabel)}</a>`;
   }
 
   // Smart back button: return to previous page if it was shop, else shop.html
@@ -1749,27 +1846,64 @@ function initProductDetail() {
       }
     };
   }
-  if (stockEl) {
-    stockEl.textContent = product.inStock ? "In Stock" : "Out of Stock";
-    stockEl.className = `stock-badge ${product.inStock ? "" : "stock-badge--out"}`;
-  }
+
   document.title = `${product.name} — NIHAYA`;
+
+  // Quantity controls capped to available stock
+  const qtyControl = document.querySelector(".product-detail .quantity-control");
+  if (qtyControl) {
+    const minusBtn = qtyControl.querySelector(".quantity-control__btn:first-child");
+    const plusBtn = qtyControl.querySelector(".quantity-control__btn:last-child");
+    const valueEl = qtyControl.querySelector(".quantity-control__value");
+    if (minusBtn) {
+      minusBtn.onclick = () => {
+        const val = parseInt(valueEl.textContent, 10) || 1;
+        if (val > 1) valueEl.textContent = val - 1;
+      };
+    }
+    if (plusBtn) {
+      plusBtn.onclick = () => {
+        const val = parseInt(valueEl.textContent, 10) || 1;
+        if (val < product.stock) valueEl.textContent = val + 1;
+      };
+    }
+  }
+
+  if (qtyWrapEl && !product.inStock) {
+    qtyWrapEl.style.display = "none";
+  }
 
   const addBtn = document.querySelector(
     ".product-detail__actions .btn--add-to-cart",
   );
 
-  const isAlreadyInCart = AppState.cart.items.some((i) => i.id === product.id);
-  if (addBtn && isAlreadyInCart) {
-    addBtn.classList.add("btn--added");
-    addBtn.textContent = "✓ Added";
-  }
-
   if (addBtn) {
+    if (!product.inStock) {
+      addBtn.disabled = true;
+      addBtn.style.opacity = "0.6";
+      addBtn.style.cursor = "not-allowed";
+      addBtn.textContent = "Out of Stock";
+      addBtn.onclick = null;
+      return;
+    }
+
+    const isAlreadyInCart = AppState.cart.items.some((i) => i.id === product.id);
+    if (isAlreadyInCart) {
+      addBtn.classList.add("btn--added");
+      addBtn.textContent = "✓ Added";
+    }
+
     addBtn.onclick = (e) => {
       e.preventDefault();
-      const quantity = parseInt(
-        document.querySelector(".quantity-control__value")?.textContent || "1",
+      const quantity = Math.min(
+        product.stock,
+        Math.max(
+          1,
+          parseInt(
+            document.querySelector(".quantity-control__value")?.textContent || "1",
+            10,
+          ),
+        ),
       );
 
       const existingIdx = AppState.cart.items.findIndex(
@@ -1781,12 +1915,22 @@ function initProductDetail() {
         addBtn.classList.remove("btn--added");
         addBtn.classList.add("btn--primary");
         addBtn.textContent = "Add to Cart";
+        showToast("Removed from cart", product.name);
       } else {
-        AppState.cart.items.push({ ...product, quantity, selected: true });
+        AppState.cart.items.push({
+          id: product.id,
+          name: product.name,
+          brand: product.brand,
+          price: product.price,
+          image: product.image || "",
+          quantity,
+          selected: true,
+        });
         AppState.cart.selectedIds.add(product.id);
         addBtn.classList.remove("btn--primary");
         addBtn.classList.add("btn--added");
         addBtn.textContent = "✓ Added";
+        showToast("Added to Cart!", product.name, "View Cart", "cart.html");
       }
 
       saveCart(AppState.cart.items);
@@ -1804,37 +1948,54 @@ function initProductCardLinks() {
       card.onclick = (e) => {
         if (e.target.closest(".btn--add-to-cart")) return;
         const productId = card.dataset.productId;
-        window.location.href = `product-detail.html?id=${productId}`;
+        window.location.href = `product-detail.html?id=${encodeURIComponent(productId)}`;
       };
     });
 }
 
-// Homepage (index.html)
+// Homepage (index.html) — Live Featured & Popular Published Products from Shared Database
 
-// Fill hero spotlight + popular grid from ProductService. Works with mock data now, and with the backend once API_BASE_URL is set.
 async function initHomePage() {
   // 1. Featured product (hero spotlight)
   const spotlight = document.getElementById("home-featured");
   if (spotlight) {
     try {
-      const featured = ProductService.remember(
-        await ProductService.getFeatured(),
-      );
-      spotlight.href = `product-detail.html?id=${encodeURIComponent(featured.id)}`;
-      spotlight.querySelector(".spotlight__title").textContent = featured.name;
-      spotlight
-        .querySelector(".spotlight__title")
-        .classList.remove("skeleton-text");
-      spotlight.querySelector(".spotlight__desc").textContent =
-        featured.description ||
-        (featured.inStock
-          ? "In stock now at our Daet store."
-          : "Currently out of stock.");
-      spotlight.querySelector(".spotlight__price").textContent = formatCurrency(
-        featured.price,
-      );
+      const featured = await ProductService.getFeatured();
+      if (!featured) {
+        spotlight.querySelector(".spotlight__title").textContent = "New arrivals coming soon";
+        spotlight.querySelector(".spotlight__title").classList.remove("skeleton-text");
+        spotlight.querySelector(".spotlight__desc").textContent =
+          "Check back soon or browse our store catalog.";
+        spotlight.querySelector(".spotlight__price").textContent = "";
+      } else {
+        spotlight.href = `product-detail.html?id=${encodeURIComponent(featured.id)}`;
+        const existingThumb = spotlight.querySelector(".spotlight__thumb");
+        if (existingThumb) existingThumb.remove();
+        if (featured.image) {
+          const img = document.createElement("img");
+          img.className = "spotlight__thumb";
+          img.src = featured.image;
+          img.alt = featured.name;
+          spotlight.insertBefore(img, spotlight.querySelector(".spotlight__title"));
+        }
+        spotlight.querySelector(".spotlight__title").textContent = featured.name;
+        spotlight
+          .querySelector(".spotlight__title")
+          .classList.remove("skeleton-text");
+        spotlight.querySelector(".spotlight__desc").textContent =
+          featured.description ||
+          (featured.inStock
+            ? "In stock now at our Daet store."
+            : "Currently out of stock.");
+        spotlight.querySelector(".spotlight__price").textContent = formatCurrency(
+          featured.price,
+        );
+      }
     } catch (e) {
-      spotlight.hidden = true; // hide card instead of showing broken data
+      spotlight.querySelector(".spotlight__title").textContent = "Storefront offline";
+      spotlight.querySelector(".spotlight__title").classList.remove("skeleton-text");
+      spotlight.querySelector(".spotlight__desc").textContent =
+        "Start the NIHAYA backend server to view live featured products.";
     }
   }
 
@@ -1842,14 +2003,101 @@ async function initHomePage() {
   const popularGrid = document.getElementById("home-popular");
   if (popularGrid) {
     try {
-      const popular = ProductService.remember(
-        await ProductService.getPopular(4),
-      );
-      renderProductGrid(popular, popularGrid);
+      const popular = await ProductService.getPopular(4);
+      if (popular.length === 0) {
+        popularGrid.innerHTML = `
+          <div class="store-state-box">
+            <p class="store-state-box__title">No published products yet</p>
+            <p class="store-state-box__desc">Products published from the Admin Dashboard will appear here automatically.</p>
+          </div>
+        `;
+      } else {
+        renderProductGrid(popular, popularGrid);
+      }
     } catch (e) {
-      popularGrid.innerHTML =
-        '<p style="color: var(--color-text-muted);">Products could not load. Please refresh the page.</p>';
+      popularGrid.innerHTML = `
+        <div class="store-state-box">
+          <p class="store-state-box__title">Unable to load products</p>
+          <p class="store-state-box__desc">${escapeHtml(e.message || "Please ensure the NIHAYA backend server is running and refresh.")}</p>
+        </div>
+      `;
     }
+  }
+}
+
+// Shop Page Initialization — Loads live categories & published products from Shared Database
+
+async function initShopPage() {
+  const productsContainer = document.querySelector(".products");
+  const categoriesContainer = document.getElementById("shop-categories") || document.querySelector(".categories");
+  const subtitle = document.querySelector(".title-row__subtitle");
+
+  if (subtitle) subtitle.textContent = "Loading products…";
+
+  try {
+    const [categories, products] = await Promise.all([
+      ProductService.listCategories(),
+      ProductService.list(),
+    ]);
+
+    AppState.shop.categories = categories;
+    AppState.shop.products = products;
+    AppState.shop.loaded = true;
+    AppState.shop.error = null;
+
+    if (categoriesContainer) {
+      categoriesContainer.innerHTML = [
+        `<button class="chip chip--active" data-category="all" type="button">All</button>`,
+        ...categories.map(
+          (cat) =>
+            `<button class="chip" data-category="${escapeHtml((cat.slug || cat.name).toLowerCase())}" type="button">${escapeHtml(cat.name)}</button>`,
+        ),
+      ].join("");
+    }
+
+    initCategoryChips();
+    applyCategoryFromUrl();
+    applyShopFilters();
+  } catch (err) {
+    AppState.shop.error = err;
+    if (subtitle) subtitle.textContent = "Unable to connect to store server";
+    if (productsContainer) {
+      productsContainer.innerHTML = `
+        <div class="store-state-box">
+          <p class="store-state-box__title">Unable to load products</p>
+          <p class="store-state-box__desc">${escapeHtml(err.message || "Could not connect to the NIHAYA backend server.")}</p>
+          <button type="button" class="btn btn--primary" id="shop-retry-btn">Try Again</button>
+        </div>
+      `;
+      document.getElementById("shop-retry-btn")?.addEventListener("click", () => initShopPage());
+    }
+  }
+}
+
+// Search Page Recommendations — Loads live published products from Shared Database
+
+async function loadSearchRecommendations() {
+  const grid = document.getElementById("search-recommended") || document.querySelector(".recommended__grid");
+  if (!grid) return;
+  try {
+    const recommended = await ProductService.getPopular(4);
+    if (recommended.length === 0) {
+      grid.innerHTML = `
+        <div class="store-state-box">
+          <p class="store-state-box__title">No published products yet</p>
+          <p class="store-state-box__desc">Published products from the admin dashboard will show up here.</p>
+        </div>
+      `;
+      return;
+    }
+    renderProductGrid(recommended, grid);
+  } catch (err) {
+    grid.innerHTML = `
+      <div class="store-state-box">
+        <p class="store-state-box__title">Unable to load recommendations</p>
+        <p class="store-state-box__desc">${escapeHtml(err.message || "Please try again later.")}</p>
+      </div>
+    `;
   }
 }
 
@@ -1858,15 +2106,18 @@ function applyCategoryFromUrl() {
   const urlParams = new URLSearchParams(window.location.search);
   const category = urlParams.get("category");
   if (category) {
-    const chip = document.querySelector(
-      `.chip[data-category="${CSS.escape(category)}"]`,
-    );
+    const normalized = category.toLowerCase();
+    const chip =
+      document.querySelector(`.chip[data-category="${CSS.escape(normalized)}"]`) ||
+      document.querySelector(`.chip[data-category="${CSS.escape(normalized.replace(/s$/, ""))}"]`);
     if (chip) {
       document
         .querySelectorAll(".chip[data-category]")
         .forEach((c) => c.classList.remove("chip--active"));
       chip.classList.add("chip--active");
-      AppState.shop.activeCategory = category;
+      AppState.shop.activeCategory = chip.dataset.category;
+    } else {
+      AppState.shop.activeCategory = normalized;
     }
   }
 
@@ -1878,9 +2129,12 @@ function applyCategoryFromUrl() {
   }
 }
 
-// Initialization
+// Initialization (guarded against accidental duplicate initialization)
+let nihayaCustomerInitialized = false;
 
 document.addEventListener("DOMContentLoaded", () => {
+  if (nihayaCustomerInitialized) return;
+  nihayaCustomerInitialized = true;
   initNavigation();
   updateCartCount(AppState.cart.items.length);
 
@@ -1892,21 +2146,14 @@ document.addEventListener("DOMContentLoaded", () => {
       break;
 
     case "shop":
-      applyCategoryFromUrl();
-      initCategoryChips();
       initSearch();
       initSort();
       initFilterModal();
-      initPagination();
-      initAddToCartButtons();
-      initProductCardLinks();
-      // Initial render with mock products & active filters
-      applyShopFilters();
+      initShopPage();
       break;
 
     case "product-detail":
       initProductDetail();
-      initQuantityControls();
       break;
 
     case "cart":
@@ -1941,9 +2188,8 @@ document.addEventListener("DOMContentLoaded", () => {
       initSearchPage();
       initClearRecentSearches();
       initRecentChips();
-      initAddToCartButtons();
-      initProductCardLinks();
       initCategoryChips();
+      loadSearchRecommendations();
       break;
   }
 });

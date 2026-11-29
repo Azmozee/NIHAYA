@@ -3085,3 +3085,122 @@ body[data-page="home"] .site-footer {
     transition: none;
   }
 }
+
+/* ---------- Live Database Product Detail Media & Specs ---------- */
+.product-detail__media {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.product-detail__gallery {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.product-detail__thumb {
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-md, 10px);
+  border: 2px solid transparent;
+  background: var(--color-surface);
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.product-detail__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.product-detail__thumb--active,
+.product-detail__thumb:hover {
+  border-color: var(--color-primary);
+}
+
+.product-detail__stock-meta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.product-detail__stock-meta--out {
+  color: var(--color-danger);
+}
+
+.product-detail__extra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.product-detail__box {
+  font-size: 13.5px;
+  color: var(--color-text-dark);
+  background: var(--color-surface);
+  border-radius: var(--radius-md, 10px);
+  padding: 10px 14px;
+}
+
+.product-detail__specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  font-size: 13px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md, 10px);
+  padding: 12px 14px;
+}
+
+.product-detail__spec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.product-detail__spec-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--color-text-muted);
+}
+
+.product-detail__spec-val {
+  font-weight: 600;
+  color: var(--color-text-dark);
+}
+
+.spotlight__thumb {
+  width: 100%;
+  height: 128px;
+  border-radius: 12px;
+  object-fit: cover;
+  margin-bottom: 10px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.store-state-box {
+  text-align: center;
+  padding: 48px 16px;
+  width: 100%;
+  color: var(--color-text-muted);
+}
+
+.store-state-box__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-text-dark);
+  margin-bottom: 8px;
+}
+
+.store-state-box__desc {
+  font-size: 15px;
+  margin-bottom: 16px;
+}
+
