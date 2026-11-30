@@ -69,10 +69,12 @@
       CATEGORIES: '/categories',
       ORDERS: '/orders',
       CUSTOMERS: '/customers',
+      INQUIRIES: '/inquiries',
       PROMOTIONS: '/marketing/promotions',
       BANNER: '/marketing/banner',
       ACCOUNT_PROFILE: '/account/profile',
       ACCOUNT_PASSWORD: '/account/password',
+      PAYMENT_SETTINGS: '/settings/payment',
     }),
   });
 
@@ -478,6 +480,20 @@
     },
   };
 
+  const inquiryService = {
+    async list() {
+      return api().get(cfg().ENDPOINTS.INQUIRIES);
+    },
+
+    async updateStatus(id, status) {
+      return api().patch(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/status`, { status });
+    },
+
+    async remove(id) {
+      return api().del(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}`);
+    },
+  };
+
   const marketingService = {
     async getOverview() {
       const [promotions, banner] = await Promise.all([
@@ -530,6 +546,14 @@
       }
       return res;
     },
+
+    async getPaymentSettings() {
+      return api().get(cfg().ENDPOINTS.PAYMENT_SETTINGS);
+    },
+
+    async updatePaymentSettings(updates) {
+      return api().put(cfg().ENDPOINTS.PAYMENT_SETTINGS, updates);
+    },
   };
 
   window.NIHAYA = window.NIHAYA || {};
@@ -539,6 +563,7 @@
     categories: categoryService,
     orders: orderService,
     customers: customerService,
+    inquiries: inquiryService,
     marketing: marketingService,
     account: accountService,
   };
@@ -621,6 +646,15 @@
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
+  function validatePaymentSettings(data) {
+    const errors = {};
+    if (isBlank(data.accountName)) errors.accountName = 'Account / merchant name is required.';
+    else if (String(data.accountName).trim().length < 2) {
+      errors.accountName = 'Account name must be at least 2 characters.';
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  }
+
   function validatePasswordChange(data) {
     const errors = {};
     if (isBlank(data.currentPassword)) errors.currentPassword = 'Current password is required.';
@@ -679,6 +713,7 @@
     validatePromotion,
     validateBanner,
     validateProfile,
+    validatePaymentSettings,
     validatePasswordChange,
     validateLogin,
     validateResetPassword,
@@ -774,6 +809,10 @@
       Inactive: 'pill-gray',
       Scheduled: 'pill-mid',
       Ended: 'pill-gray',
+      // Inquiry statuses
+      Unread: 'pill-amber',
+      Read: 'pill-blue',
+      Resolved: 'pill-green',
     };
     const cls = map[status] || 'pill-gray';
     return `<span class="status-pill ${cls}">${esc(status)}</span>`;
@@ -2173,24 +2212,33 @@
   const uiState = {
     search: '',
     filter: 'All',
+    inquiryFilter: 'All',
     cachedItems: [],
     cachedSummary: { totalCustomers: 0, newThisMonth: 0, repeatCustomers: 0 },
+    cachedInquiries: [],
+    cachedInquirySummary: { totalInquiries: 0, unreadCount: 0, resolvedCount: 0 },
   };
 
-  /** Renders the Customers list page with email search, KPI cards, and status filter pills. */
+  /** Renders the Customers list page with email search, KPI cards, status filter pills, and Customer Inquiries. */
   async function renderCustomers(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
-    const { customers } = window.NIHAYA.services;
+    const { customers, inquiries } = window.NIHAYA.services;
 
     if (!skipFetch) {
-      root.innerHTML = UI.loadingStateHTML('Loading customers...');
+      root.innerHTML = UI.loadingStateHTML('Loading customers & inquiries...');
       try {
-        const res = await customers.list();
+        const [res, inqRes] = await Promise.all([customers.list(), inquiries.list()]);
         uiState.cachedItems = res.items || [];
         uiState.cachedSummary = res.summary || {
           totalCustomers: uiState.cachedItems.length,
           newThisMonth: uiState.cachedItems.filter((c) => c.status === 'New').length,
           repeatCustomers: uiState.cachedItems.filter((c) => c.orders >= 2).length,
+        };
+        uiState.cachedInquiries = inqRes.items || [];
+        uiState.cachedInquirySummary = inqRes.summary || {
+          totalInquiries: uiState.cachedInquiries.length,
+          unreadCount: uiState.cachedInquiries.filter((i) => i.status === 'Unread').length,
+          resolvedCount: uiState.cachedInquiries.filter((i) => i.status === 'Resolved').length,
         };
       } catch (err) {
         root.innerHTML = UI.errorStateHTML(err.message);
@@ -2206,7 +2254,18 @@
       return matchQ && matchF;
     });
 
+    const filteredInquiries = uiState.cachedInquiries.filter((inq) => {
+      const matchQ =
+        !q ||
+        inq.email.toLowerCase().includes(q) ||
+        inq.name.toLowerCase().includes(q) ||
+        inq.message.toLowerCase().includes(q);
+      const matchF = uiState.inquiryFilter === 'All' || inq.status === uiState.inquiryFilter;
+      return matchQ && matchF;
+    });
+
     const { totalCustomers, newThisMonth, repeatCustomers } = uiState.cachedSummary;
+    const { unreadCount } = uiState.cachedInquirySummary;
 
     root.innerHTML = `
       <div class="page-stack">
@@ -2280,6 +2339,60 @@
             </table>
           </div>
         </section>
+
+        <section class="card">
+          <div class="card-head">
+            <span class="chip">Customer inquiries${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}</span>
+            <div class="filter-pills">
+              ${['All', 'Unread', 'Read', 'Resolved']
+                .map((tab) => `<button type="button" class="filter-pill ${uiState.inquiryFilter === tab ? 'active' : ''}" data-iqf="${tab}">${tab}</button>`)
+                .join('')}
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="figma-table">
+              <thead>
+                <tr>
+                  <th>SENDER</th>
+                  <th>EMAIL</th>
+                  <th>MESSAGE</th>
+                  <th>DATE</th>
+                  <th>STATUS</th>
+                  <th class="text-right">ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  filteredInquiries.length === 0
+                    ? `<tr><td colspan="6">${UI.emptyStateHTML('No customer inquiries yet', 'Messages sent from the Contact Us page will appear here.')}</td></tr>`
+                    : filteredInquiries
+                        .map((inq) => {
+                          const preview =
+                            inq.message.length > 68 ? inq.message.slice(0, 68) + '…' : inq.message;
+                          return `
+                          <tr>
+                            <td>
+                              <div class="name-cell">
+                                <span class="initial-badge">${UI.esc((inq.name[0] || 'M').toUpperCase())}</span>
+                                <span>${UI.esc(inq.name)}</span>
+                              </div>
+                            </td>
+                            <td style="color:var(--ink-muted)">${UI.esc(inq.email)}</td>
+                            <td style="color:var(--ink-muted);max-width:280px">${UI.esc(preview)}</td>
+                            <td style="color:var(--ink-subtle)">${UI.esc(inq.date)}</td>
+                            <td>${UI.statusPill(inq.status)}</td>
+                            <td class="text-right">
+                              <button type="button" class="btn-outline-sm" data-view-inq="${UI.esc(inq.id)}">View</button>
+                            </td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     `;
 
@@ -2301,11 +2414,117 @@
       })
     );
 
+    root.querySelectorAll('[data-iqf]').forEach((b) =>
+      b.addEventListener('click', () => {
+        uiState.inquiryFilter = b.dataset.iqf;
+        renderCustomers(root, true);
+      })
+    );
+
     root.querySelectorAll('[data-view-cust]').forEach((b) =>
       b.addEventListener('click', () => openCustomerModal(b.dataset.viewCust))
     );
 
+    root.querySelectorAll('[data-view-inq]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const inq = uiState.cachedInquiries.find((x) => x.id === b.dataset.viewInq);
+        if (inq) openInquiryModal(inq, root);
+      })
+    );
+
     UI.refreshIcons();
+  }
+
+  /** Opens the Inquiry Details overlay with full message, status controls, reply link, and delete action. */
+  async function openInquiryModal(inq, root) {
+    const UI = window.NIHAYA.ui;
+    const { inquiries } = window.NIHAYA.services;
+
+    let current = Object.assign({}, inq);
+
+    // Automatically mark Unread inquiries as Read when opened
+    if (current.status === 'Unread') {
+      try {
+        current = await inquiries.updateStatus(current.id, 'Read');
+        const idx = uiState.cachedInquiries.findIndex((x) => x.id === current.id);
+        if (idx !== -1) uiState.cachedInquiries[idx] = current;
+        uiState.cachedInquirySummary.unreadCount = uiState.cachedInquiries.filter((x) => x.status === 'Unread').length;
+        renderCustomers(root, true);
+      } catch {
+        // Proceed showing modal even if background status update fails
+      }
+    }
+
+    const mailSubject = encodeURIComponent('Re: Your inquiry to NIHAYA');
+
+    UI.openModal({
+      title: `Inquiry from ${current.name}`,
+      size: 'figma-customer',
+      bodyHTML: `
+        <div class="figma-cust-modal">
+          <h2 class="figma-cust-name">${UI.esc(current.name)}</h2>
+          <p class="figma-cust-email">${UI.esc(current.email)} &middot; ${UI.esc(current.date)}</p>
+
+          <div class="figma-cust-details">
+            <div class="figma-cust-row">
+              <span class="figma-cust-label">Inquiry ID</span>
+              <span class="figma-cust-val">#${UI.esc(current.id)}</span>
+            </div>
+            <div class="figma-cust-row">
+              <span class="figma-cust-label">Status</span>
+              ${UI.statusPill(current.status)}
+            </div>
+            <div style="margin-top:12px;padding:12px 14px;background:var(--surface,#f4f8f5);border-radius:10px;font-size:13.5px;line-height:1.55;color:var(--ink-dark);white-space:pre-wrap">${UI.esc(current.message)}</div>
+          </div>
+
+          <div class="figma-order-status-field" style="margin-top:14px">
+            <label class="figma-order-status-label" for="inq-status-select">UPDATE STATUS</label>
+            <select id="inq-status-select" class="figma-order-select">
+              ${['Unread', 'Read', 'Resolved']
+                .map((st) => `<option value="${st}" ${current.status === st ? 'selected' : ''}>${st}</option>`)
+                .join('')}
+            </select>
+          </div>
+
+          <div class="figma-cust-actions" style="flex-wrap:wrap">
+            <button type="button" id="inq-delete-btn" class="btn-danger-outline" style="margin-right:auto">Delete</button>
+            <a href="mailto:${UI.esc(current.email)}?subject=${mailSubject}" class="btn-outline">Reply via Email</a>
+            <button type="button" class="btn-solid" data-modal-close>Close</button>
+          </div>
+        </div>
+      `,
+    });
+
+    document.getElementById('inq-status-select')?.addEventListener('change', async (e) => {
+      const nextStatus = e.target.value;
+      try {
+        const updated = await inquiries.updateStatus(current.id, nextStatus);
+        UI.toast(`Inquiry #${current.id} marked as ${updated.status}.`);
+        await renderCustomers(root, false);
+        openInquiryModal(updated, root);
+      } catch (err) {
+        UI.toast(err.message || 'Failed to update inquiry status.', 'error');
+      }
+    });
+
+    document.getElementById('inq-delete-btn')?.addEventListener('click', () => {
+      UI.confirmDialog({
+        title: `Delete inquiry from ${current.name}?`,
+        message: 'This customer message will be permanently removed.',
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            await inquiries.remove(current.id);
+            UI.closeModal();
+            UI.toast('Inquiry deleted.');
+            renderCustomers(root, false);
+          } catch (err) {
+            UI.toast(err.message || 'Failed to delete inquiry.', 'error');
+          }
+        },
+      });
+    });
   }
 
   /** Opens the Figma Customer Details overlay showing contact info, address, totals, and a View Orders button. */
@@ -3187,8 +3406,12 @@
     root.innerHTML = UI.loadingStateHTML('Loading account settings...');
 
     let profile = null;
+    let paymentSettings = null;
     try {
-      profile = await account.getProfile();
+      [profile, paymentSettings] = await Promise.all([
+        account.getProfile(),
+        account.getPaymentSettings(),
+      ]);
     } catch (err) {
       root.innerHTML = UI.errorStateHTML(err.message);
       root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderAccount(root));
@@ -3196,6 +3419,7 @@
     }
 
     let photo = profile?.photo || '';
+    let qrImage = paymentSettings?.qrImage || '';
     const displayName = profile?.fullName || 'Admin';
     const initial = (displayName[0] || 'A').toUpperCase();
 
@@ -3254,6 +3478,50 @@
             <button type="submit" id="acct-pw-btn" class="btn-solid btn-full" style="margin-top:4px">Update password</button>
           </form>
         </section>
+
+        <form id="acct-payment-form" class="card page-stack" style="gap:16px" novalidate>
+          <div class="row-between" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <span class="chip">Payment &amp; QRPh Settings</span>
+              <p style="margin:8px 0 0;font-size:13px;color:var(--ink-subtle)">
+                Shown on customer checkout. Works with GCash, Maya, GoTyme, and any QRPh-supported Philippine bank.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-account" style="gap:20px;align-items:start">
+            <div>
+              <label class="field-label">QRPh Code Image</label>
+              <div class="upload-dropzone" id="qrph-dropzone" style="min-height:220px"></div>
+              <p style="margin:8px 0 0;font-size:11.5px;color:var(--ink-subtle)">
+                Upload your official QRPh image (PNG, JPG, or WEBP, up to 5 MB).
+              </p>
+            </div>
+
+            <div class="page-stack" style="gap:14px">
+              <div>
+                <label class="field-label">Account / Merchant Name *</label>
+                <input name="accountName" class="figma-input" value="${UI.esc(paymentSettings?.accountName || '')}" placeholder="e.g. NIHAYA Cellphone & Accessories" />
+              </div>
+              <div>
+                <label class="field-label">Account / Reference Number</label>
+                <input name="accountNumber" class="figma-input" value="${UI.esc(paymentSettings?.accountNumber || '')}" placeholder="e.g. 0917 123 4567" />
+              </div>
+              <div>
+                <label class="field-label">Supported Apps Label</label>
+                <input name="bankOrWallet" class="figma-input" value="${UI.esc(paymentSettings?.bankOrWallet || 'QRPh (GCash, Maya, GoTyme & PH Banks)')}" placeholder="QRPh (GCash, Maya, GoTyme & PH Banks)" />
+              </div>
+              <div>
+                <label class="field-label">Checkout Instructions</label>
+                <textarea name="instructions" rows="2" class="figma-textarea" placeholder="Scan the QRPh code using GCash, Maya, GoTyme, or any PH banking app and upload your receipt.">${UI.esc(paymentSettings?.instructions || '')}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <button type="submit" id="acct-payment-save-btn" class="btn-solid">Save QRPh settings</button>
+          </div>
+        </form>
       </div>
     `;
 
@@ -3328,6 +3596,108 @@
         UI.toast('Password updated.');
       } catch (err) {
         UI.toast(err.message || 'Failed to update password.', 'error');
+      } finally {
+        UI.setButtonBusy(btn, false);
+      }
+    });
+
+    function readQrFile(file) {
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        UI.toast('Please choose a valid PNG, JPG, or WEBP image file.', 'error');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.toast('QRPh image must be 5 MB or smaller.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        qrImage = String(reader.result);
+        renderQrDropzone();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderQrDropzone() {
+      const dz = document.getElementById('qrph-dropzone');
+      if (!dz) return;
+      dz.innerHTML = qrImage
+        ? `
+          <img src="${UI.esc(UI.mediaUrl(qrImage))}" alt="QRPh preview" style="max-height:170px;border-radius:12px;object-fit:contain;background:#fff;padding:6px" />
+          <div class="upload-preview-actions">
+            <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
+              Replace QR
+              <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <button type="button" id="qrph-img-remove" class="btn-outline" style="height:32px;padding:0 14px;font-size:12.5px">Remove</button>
+          </div>
+        `
+        : `
+          <i data-lucide="qr-code" style="width:32px;height:32px;color:var(--primary)"></i>
+          <div style="font-weight:500;color:var(--primary)">Drag &amp; drop your QRPh image here</div>
+          <div style="font-size:12px;color:var(--ink-subtle)">or</div>
+          <label class="btn-solid" style="height:36px;padding:0 20px;font-size:13px;cursor:pointer">
+            Upload QRPh Image
+            <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+          </label>
+        `;
+
+      document.getElementById('qrph-img-input')?.addEventListener('change', (e) => {
+        readQrFile(e.target.files?.[0]);
+      });
+
+      document.getElementById('qrph-img-remove')?.addEventListener('click', () => {
+        qrImage = '';
+        renderQrDropzone();
+      });
+
+      UI.refreshIcons();
+    }
+
+    const qrDropzoneEl = document.getElementById('qrph-dropzone');
+    qrDropzoneEl?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.add('drag-over');
+    });
+    qrDropzoneEl?.addEventListener('dragleave', () => qrDropzoneEl.classList.remove('drag-over'));
+    qrDropzoneEl?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.remove('drag-over');
+      readQrFile(e.dataTransfer?.files?.[0]);
+    });
+
+    renderQrDropzone();
+
+    root.querySelector('#acct-payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fd = new FormData(form);
+      const payload = {
+        methodLabel: 'QRPh',
+        accountName: String(fd.get('accountName') || '').trim(),
+        accountNumber: String(fd.get('accountNumber') || '').trim(),
+        bankOrWallet: String(fd.get('bankOrWallet') || '').trim(),
+        instructions: String(fd.get('instructions') || '').trim(),
+        qrImage,
+      };
+
+      const check = V.validatePaymentSettings(payload);
+      if (!check.valid) {
+        V.showFormErrors(form, check.errors);
+        return;
+      }
+      V.clearFormErrors(form);
+
+      const btn = document.getElementById('acct-payment-save-btn');
+      UI.setButtonBusy(btn, true, 'Saving...');
+      try {
+        const updated = await account.updatePaymentSettings(payload);
+        qrImage = updated?.qrImage || qrImage;
+        renderQrDropzone();
+        UI.toast('QRPh payment settings saved.');
+      } catch (err) {
+        UI.toast(err.message || 'Failed to save QRPh settings.', 'error');
       } finally {
         UI.setButtonBusy(btn, false);
       }

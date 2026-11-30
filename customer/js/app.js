@@ -36,9 +36,17 @@ const API = {
     create: () => `${API_BASE_URL}/public/orders`,
     status: (id, token) =>
       `${API_BASE_URL}/public/orders/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
+    paymentSettings: () => `${API_BASE_URL}/public/payment-settings`,
   },
   categories: {
     list: () => `${API_BASE_URL}/public/categories`,
+  },
+  inquiries: {
+    create: () => `${API_BASE_URL}/public/inquiries`,
+  },
+  banner: {
+    get: () => `${API_BASE_URL}/public/banner`,
+    click: () => `${API_BASE_URL}/public/banner/click`,
   },
 };
 
@@ -128,7 +136,8 @@ const AppState = {
   },
   checkout: {
     step: 1,
-    paymentMethod: "gcash",
+    paymentMethod: "qrph",
+    paymentSettings: null,
     proofOfPayment: null,
     formData: {
       email: "",
@@ -385,9 +394,12 @@ function renderProductGrid(items, container = null) {
       <div class="store-state-box">
         <p class="store-state-box__title">No products found</p>
         <p class="store-state-box__desc">Try adjusting your search or category filter to find what you're looking for.</p>
-        ${!container ? '<button class="btn btn--secondary" onclick="resetShopFilters()">Reset Filters</button>' : ""}
+        ${!container ? '<button type="button" class="btn btn--secondary" data-action="reset-shop-filters">Reset Filters</button>' : ""}
       </div>
     `;
+    productsContainer
+      .querySelector('[data-action="reset-shop-filters"]')
+      ?.addEventListener("click", () => window.resetShopFilters());
     return;
   }
 
@@ -1289,74 +1301,84 @@ function validateField(field) {
   return valid;
 }
 
-// Designated payment accounts & QR codes shown in Checkout Step 3
-// Replace the placeholder account numbers and optional qrImage paths with NIHAYA's actual details
-const PAYMENT_ACCOUNTS = {
-  gcash: {
-    label: "GCash",
-    qrCaption: "Scan GCash QR",
-    accountName: "NIHAYA Cellphone & Accessories",
-    numberLabel: "GCash Number",
-    accountNumber: "0917 123 4567",
-    qrImage: "", // e.g. "assets/images/qr-gcash.png"
-  },
-  maya: {
-    label: "Maya",
-    qrCaption: "Scan Maya QR",
-    accountName: "NIHAYA Cellphone & Accessories",
-    numberLabel: "Maya Number",
-    accountNumber: "0918 765 4321",
-    qrImage: "", // e.g. "assets/images/qr-maya.png"
-  },
-  paypal: {
-    label: "PayPal",
-    qrCaption: "Scan PayPal QR",
-    accountName: "NIHAYA Daet Store",
-    numberLabel: "PayPal Email",
-    accountNumber: "payments@nihaya.ph",
-    qrImage: "", // e.g. "assets/images/qr-paypal.png"
-  },
-  gotyme: {
-    label: "GoTyme",
-    qrCaption: "Scan GoTyme QR",
-    accountName: "NIHAYA Cellphone & Accessories",
-    numberLabel: "GoTyme Account No.",
-    accountNumber: "0123 4567 8901",
-    qrImage: "", // e.g. "assets/images/qr-gotyme.png"
-  },
+// Default QRPh payment details (overridden live from GET /api/public/payment-settings)
+const DEFAULT_QRPH_SETTINGS = {
+  methodLabel: "QRPh",
+  accountName: "NIHAYA Cellphone & Accessories",
+  accountNumber: "0917 123 4567",
+  bankOrWallet: "QRPh (GCash, Maya, GoTyme & PH Banks)",
+  qrImage: "",
+  instructions:
+    "Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.",
 };
 
 const PLACEHOLDER_QR_SVG = `<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M4 4h20v20H4V4zm4 4v12h12V8H8zm4 4h4v4h-4v-4zm28-8h20v20H40V4zm4 4v12h12V8H44zm4 4h4v4h-4v-4zM4 40h20v20H4V40zm4 4v12h12V44H8zm4 4h4v4h-4v-4zM28 4h4v8h-4V4zm8 8h4v4h-4v-4zm-8 4h4v8h-4v-8zm4 8h8v4h-8v-4zM4 28h8v4H4v-4zm12 0h8v8h-4v-4h-4v-4zm12 4h8v4h-8v-4zm12-4h8v4h-8v-4zm12 0h8v8h-4v-4h-4v-4zM28 40h4v8h-4v-8zm8 0h8v4h-4v4h-4v-8zm12 0h4v4h4v4h-8v-8zm8 8h4v12h-8v-4h4v-8zm-16 4h8v8h-4v-4h-4v-4zm-12 0h8v8h-8v-8z"/></svg>`;
 
-// Populate Step 3 with the selected payment method's QR, account details, and total
+function getActivePaymentSettings() {
+  return Object.assign(
+    {},
+    DEFAULT_QRPH_SETTINGS,
+    AppState.checkout.paymentSettings || {},
+  );
+}
+
+// Fetch live QRPh payment settings configured in Admin My Account
+async function loadPaymentSettings() {
+  try {
+    const data = await apiRequest(API.checkout.paymentSettings());
+    if (data && typeof data === "object") {
+      AppState.checkout.paymentSettings = data;
+      const subEl = document.getElementById("checkout-qrph-sub");
+      if (subEl && data.bankOrWallet) {
+        subEl.textContent = data.bankOrWallet;
+      }
+      renderPaymentStep();
+    }
+  } catch {
+    // Keep default fallback if backend is temporarily unreachable
+  }
+}
+
+// Populate Step 3 with the store's live QRPh image, account details, and total
 function renderPaymentStep() {
-  const methodKey = AppState.checkout.paymentMethod || "gcash";
-  const account = PAYMENT_ACCOUNTS[methodKey] || PAYMENT_ACCOUNTS.gcash;
+  const settings = getActivePaymentSettings();
+  const label = settings.methodLabel || "QRPh";
   const totalText =
     document.querySelector(
       "#checkout-step-2 .order-summary__total .order-summary__value",
-    )?.textContent || "₱22,730";
+    )?.textContent || "₱0";
 
   const headingEl = document.getElementById("payment-step-heading");
   const totalEl = document.getElementById("payment-step-total");
+  const instructionsEl = document.getElementById("payment-step-instructions");
   const qrBoxEl = document.getElementById("payment-qr-box");
   const qrCaptionEl = document.getElementById("payment-qr-caption");
   const accNameEl = document.getElementById("payment-account-name");
+  const numRowEl = document.getElementById("payment-account-number-row");
   const numLabelEl = document.getElementById("payment-number-label");
   const accNumEl = document.getElementById("payment-account-number");
   const proofLabelEl = document.getElementById("proof-payment-label");
 
-  if (headingEl) headingEl.textContent = `Pay via ${account.label}`;
+  if (headingEl) headingEl.textContent = `Pay via ${label}`;
   if (totalEl) totalEl.textContent = totalText;
-  if (qrCaptionEl) qrCaptionEl.textContent = account.qrCaption;
-  if (accNameEl) accNameEl.textContent = account.accountName;
-  if (numLabelEl) numLabelEl.textContent = account.numberLabel;
-  if (accNumEl) accNumEl.textContent = account.accountNumber;
-  if (proofLabelEl) proofLabelEl.textContent = account.label;
+  if (instructionsEl && settings.instructions) {
+    instructionsEl.textContent = settings.instructions;
+  }
+  if (qrCaptionEl) {
+    qrCaptionEl.textContent = settings.bankOrWallet || `Scan ${label} Code`;
+  }
+  if (accNameEl) accNameEl.textContent = settings.accountName;
+  if (numLabelEl) numLabelEl.textContent = "Account Number";
+  if (accNumEl) accNumEl.textContent = settings.accountNumber || "";
+  if (numRowEl) {
+    numRowEl.style.display = settings.accountNumber ? "" : "none";
+  }
+  if (proofLabelEl) proofLabelEl.textContent = label;
 
   if (qrBoxEl) {
-    qrBoxEl.innerHTML = account.qrImage
-      ? `<img src="${account.qrImage}" alt="${account.label} QR code" />`
+    const resolvedQr = resolveMediaUrl(settings.qrImage);
+    qrBoxEl.innerHTML = resolvedQr
+      ? `<img src="${escapeHtml(resolvedQr)}" alt="${escapeHtml(label)} QR code" />`
       : PLACEHOLDER_QR_SVG;
   }
 }
@@ -1371,10 +1393,9 @@ function initPaymentStep() {
 
   if (copyBtn) {
     copyBtn.addEventListener("click", () => {
-      const account =
-        PAYMENT_ACCOUNTS[AppState.checkout.paymentMethod] ||
-        PAYMENT_ACCOUNTS.gcash;
-      navigator.clipboard?.writeText(account.accountNumber).catch(() => {});
+      const settings = getActivePaymentSettings();
+      if (!settings.accountNumber) return;
+      navigator.clipboard?.writeText(settings.accountNumber).catch(() => {});
       copyBtn.textContent = "Copied!";
       setTimeout(() => {
         copyBtn.textContent = "Copy";
@@ -1502,7 +1523,7 @@ async function submitPaymentAndOrder() {
       notes:
         document.querySelector('#checkout-step-2 [data-field="notes"]')?.value ||
         "",
-      paymentMethod: AppState.checkout.paymentMethod.toUpperCase(),
+      paymentMethod: "QRPh",
       proofOfPayment: proofDataUrl,
       items: itemsToOrder.map((i) => ({
         id: i.id,
@@ -1956,6 +1977,38 @@ function initProductCardLinks() {
 // Homepage (index.html) — Live Featured & Popular Published Products from Shared Database
 
 async function initHomePage() {
+  // 0. Live Marketing Banner (managed from Admin Marketing page)
+  const promoBannerEl = document.getElementById("home-promo-banner");
+  if (promoBannerEl) {
+    try {
+      const banner = await apiRequest(API.banner.get());
+      if (banner && banner.active && banner.title) {
+        const titleEl = document.getElementById("home-promo-title");
+        const subEl = document.getElementById("home-promo-subtitle");
+        const ctaEl = document.getElementById("home-promo-cta");
+        if (titleEl) titleEl.textContent = banner.title;
+        if (subEl) {
+          subEl.textContent = banner.subtitle || "";
+          subEl.style.display = banner.subtitle ? "" : "none";
+        }
+        if (ctaEl) {
+          ctaEl.textContent = banner.cta || "Shop now";
+          ctaEl.addEventListener("click", () => {
+            fetch(API.banner.click(), {
+              method: "POST",
+              keepalive: true,
+            }).catch(() => {});
+          });
+        }
+        promoBannerEl.hidden = false;
+      } else {
+        promoBannerEl.hidden = true;
+      }
+    } catch {
+      promoBannerEl.hidden = true;
+    }
+  }
+
   // 1. Featured product (hero spotlight)
   const spotlight = document.getElementById("home-featured");
   if (spotlight) {
@@ -2129,6 +2182,65 @@ function applyCategoryFromUrl() {
   }
 }
 
+// Contact Page Functions — Submits customer inquiries to the shared backend database
+function initContactPage() {
+  const form =
+    document.getElementById("contact-inquiry-form") ||
+    document.querySelector(".inquiry-form");
+  if (!form) return;
+
+  const submitBtn = form.querySelector('button[type="submit"]');
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("contact-name")?.value.trim() || "";
+    const email = document.getElementById("contact-email")?.value.trim() || "";
+    const message = document.getElementById("contact-msg")?.value.trim() || "";
+
+    if (name.length < 2) {
+      showToast("Invalid name", "Please enter at least 2 characters for your name.");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      showToast("Invalid email", "Please enter a valid email address.");
+      return;
+    }
+    if (message.length < 5) {
+      showToast("Message too short", "Please enter at least 5 characters.");
+      return;
+    }
+
+    const originalText = submitBtn?.textContent || "Send Message";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending...";
+    }
+
+    try {
+      await apiRequest(API.inquiries.create(), {
+        method: "POST",
+        body: JSON.stringify({ name, email, message }),
+      });
+
+      showToast(
+        "Message sent!",
+        "Thank you for reaching out. Our Daet store team will get back to you shortly.",
+      );
+      form.reset();
+    } catch (err) {
+      showToast(
+        "Unable to send message",
+        err.message || "Please try again in a moment.",
+      );
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
+  });
+}
+
 // Initialization (guarded against accidental duplicate initialization)
 let nihayaCustomerInitialized = false;
 
@@ -2176,6 +2288,7 @@ document.addEventListener("DOMContentLoaded", () => {
       initPaymentOptions();
       initProofOfPayment();
       initPaymentStep();
+      loadPaymentSettings();
       initFormValidation();
       initPlaceOrder();
       break;
@@ -2190,6 +2303,10 @@ document.addEventListener("DOMContentLoaded", () => {
       initRecentChips();
       initCategoryChips();
       loadSearchRecommendations();
+      break;
+
+    case "contact":
+      initContactPage();
       break;
   }
 });

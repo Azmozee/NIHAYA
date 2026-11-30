@@ -1039,6 +1039,10 @@ ol {
   gap: 12px;
 }
 
+.payment-grid--single {
+  grid-template-columns: 1fr;
+}
+
 .payment-option {
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -1086,10 +1090,21 @@ ol {
   background: var(--color-white);
 }
 
+.payment-option__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .payment-option__label {
   font-size: 15px;
   font-weight: 500;
   color: var(--color-text-dark);
+}
+
+.payment-option__sub {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
 }
 
 /* Proof of Payment Upload */
@@ -2835,6 +2850,69 @@ ol {
 /* Homepage sections: Hero spotlight, Popular products, Why NIHAYA */
 .home-card {
   padding: 0;
+  overflow: hidden;
+}
+
+/* ---------- Live Marketing Banner ---------- */
+.home-promo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 48px;
+  background: linear-gradient(135deg, var(--color-primary) 0%, #15803d 100%);
+  color: var(--color-white);
+}
+
+.home-promo-banner[hidden] {
+  display: none;
+}
+
+.home-promo-banner__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-promo-banner__title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--color-white);
+}
+
+.home-promo-banner__subtitle {
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.4;
+}
+
+.home-promo-banner__cta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  border-radius: var(--radius-full);
+  background: var(--color-white);
+  color: var(--color-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.home-promo-banner__cta:hover {
+  opacity: 0.94;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 768px) {
+  .home-promo-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px 24px;
+  }
 }
 
 /* ---------- Hero ---------- */

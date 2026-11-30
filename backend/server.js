@@ -47,6 +47,8 @@ const {
   serializeCustomer,
   serializePromotion,
   serializeBanner,
+  serializePaymentSettings,
+  serializeInquiry,
 } = require('./db');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -91,11 +93,12 @@ const PROTECTED_ADMIN_HTML = new Set([
 
 const ALLOWED_ORDER_STATUSES = new Set(['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']);
 const ALLOWED_PAYMENT_STATUSES = new Set(['Payment Pending', 'Paid']);
-const ALLOWED_PAYMENT_METHODS = new Set(['GCASH', 'MAYA', 'PAYPAL', 'GOTYME', 'GCash', 'Maya', 'PayPal', 'GoTyme']);
+const ALLOWED_PAYMENT_METHODS = new Set(['QRPH', 'QRPh', 'qrph']);
 const ALLOWED_VISIBILITY_STATUSES = new Set(['Published', 'Hidden', 'Out of Stock']);
 const ALLOWED_CATEGORY_STOCK = new Set(['In stock', 'Low stock', 'Out of stock']);
 const ALLOWED_CATEGORY_VISIBILITY = new Set(['Visible in shop', 'Hidden from shop']);
 const ALLOWED_PROMO_STATUSES = new Set(['Active', 'Scheduled', 'Ended']);
+const ALLOWED_INQUIRY_STATUSES = new Set(['Unread', 'Read', 'Resolved']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^[0-9+\-\s()]{7,20}$/;
 
@@ -180,6 +183,7 @@ function buildSecurityHeaders(req, { isUpload = false, isApi = false } = {}) {
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob:",
       "connect-src 'self'",
+      "frame-src 'self' https://www.google.com https://maps.google.com",
       "object-src 'none'",
       "base-uri 'self'",
       "frame-ancestors 'none'",
@@ -758,6 +762,83 @@ async function handleApiRequest(req, res, parsedUrl) {
       return sendJson(req, res, 200, rows.map(serializeCategory));
     }
 
+    if (method === 'GET' && pathname === '/api/public/payment-settings') {
+      const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+      return sendJson(req, res, 200, serializePaymentSettings(row));
+    }
+
+    // Public homepage banner (increments impressions when active)
+    if (method === 'GET' && pathname === '/api/public/banner') {
+      const row = db.prepare('SELECT * FROM banner WHERE id = 1').get();
+      if (!row) return sendJson(req, res, 200, null);
+      if (row.active) {
+        const nextImpressions = (Number(row.impressions) || 0) + 1;
+        const clicks = Number(row.clicks) || 0;
+        const clickRate =
+          nextImpressions > 0 ? `${((clicks / nextImpressions) * 100).toFixed(1)}%` : '0%';
+        db.prepare(
+          'UPDATE banner SET impressions = ?, click_rate = ? WHERE id = 1'
+        ).run(nextImpressions, clickRate);
+        return sendJson(
+          req,
+          res,
+          200,
+          serializeBanner(Object.assign({}, row, { impressions: nextImpressions, click_rate: clickRate }))
+        );
+      }
+      return sendJson(req, res, 200, serializeBanner(row));
+    }
+
+    // Public homepage banner click tracker (rate-limited)
+    if (method === 'POST' && pathname === '/api/public/banner/click') {
+      verifyTrustedOrigin(req);
+      const clickLimit = checkRateLimit(`banner-click:${getClientIp(req)}`, 30, 10 * 60 * 1000);
+      if (!clickLimit.allowed) {
+        return sendJson(req, res, 429, { message: 'Too many requests.' });
+      }
+      const row = db.prepare('SELECT * FROM banner WHERE id = 1').get();
+      if (row && row.active) {
+        const impressions = Math.max(1, Number(row.impressions) || 1);
+        const nextClicks = (Number(row.clicks) || 0) + 1;
+        const clickRate = `${((nextClicks / impressions) * 100).toFixed(1)}%`;
+        db.prepare('UPDATE banner SET clicks = ?, click_rate = ? WHERE id = 1').run(
+          nextClicks,
+          clickRate
+        );
+      }
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    // Customer contact inquiry submission (rate-limited)
+    if (method === 'POST' && pathname === '/api/public/inquiries') {
+      verifyTrustedOrigin(req);
+
+      const inqLimit = checkRateLimit(`inquiry-create:${getClientIp(req)}`, 10, 15 * 60 * 1000);
+      if (!inqLimit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many messages sent. Please wait a few minutes before trying again.' },
+          { 'Retry-After': String(inqLimit.retryAfterSec) }
+        );
+      }
+
+      const body = await readJsonBody(req);
+      const name = cleanText(body.name, 120, 'Name', { required: true, minLen: 2 });
+      const email = cleanEmail(body.email, { required: true });
+      const message = cleanText(body.message, 2000, 'Message', { required: true, minLen: 5 });
+
+      const now = new Date().toISOString();
+      const id = `INQ-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
+      db.prepare(
+        `INSERT INTO inquiries (id, name, email, message, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'Unread', ?, ?)`
+      ).run(id, name, email, message, now, now);
+
+      return sendJson(req, res, 201, { id, status: 'Unread', createdAt: now });
+    }
+
     if (method === 'GET' && pathname === '/api/public/products/featured') {
       const items = queryPublicProducts(new URLSearchParams());
       if (items.length === 0) return sendJson(req, res, 200, null);
@@ -861,11 +942,11 @@ async function handleApiRequest(req, res, parsedUrl) {
         minLen: 5,
       });
       const notes = cleanText(body.notes, 500, 'Order notes');
-      const rawMethod = cleanText(body.paymentMethod || 'GCash', 30, 'Payment method', { required: true });
+      const rawMethod = cleanText(body.paymentMethod || 'QRPh', 30, 'Payment method', { required: true });
       if (!ALLOWED_PAYMENT_METHODS.has(rawMethod)) {
-        throw new HttpError(400, 'Selected payment method is not supported.');
+        throw new HttpError(400, 'Selected payment method is not supported. Please pay via QRPh.');
       }
-      const paymentMethod = rawMethod.toUpperCase();
+      const paymentMethod = 'QRPh';
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0 || rawItems.length > 50) {
@@ -1127,6 +1208,49 @@ async function handleApiRequest(req, res, parsedUrl) {
         { updated: true, csrfToken },
         { 'Set-Cookie': buildSessionCookie(req, rawSid) }
       );
+    }
+
+    // --- Admin Payment & QRPh Settings ---
+    if (pathname === '/api/settings/payment') {
+      if (method === 'GET') {
+        const auth = requireAdmin(req, res);
+        if (!auth) return;
+        const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        return sendJson(req, res, 200, serializePaymentSettings(row));
+      }
+
+      if (method === 'PUT') {
+        const auth = requireAdmin(req, res, { requireCsrf: true });
+        if (!auth) return;
+
+        const body = await readJsonBody(req);
+        const existing = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        const methodLabel = cleanText(body.methodLabel ?? existing.method_label ?? 'QRPh', 40, 'Payment method label', {
+          required: true,
+        });
+        const accountName = cleanText(body.accountName ?? existing.account_name, 120, 'Account name', {
+          required: true,
+          minLen: 2,
+        });
+        const accountNumber = cleanText(body.accountNumber ?? existing.account_number, 60, 'Account number');
+        const bankOrWallet = cleanText(body.bankOrWallet ?? existing.bank_or_wallet, 120, 'Supported apps / bank');
+        const instructions = cleanText(body.instructions ?? existing.instructions, 400, 'Payment instructions');
+        const qrImage =
+          body.qrImage !== undefined
+            ? persistUploadedFile(body.qrImage, 'qrph')
+            : existing.qr_image;
+
+        const now = new Date().toISOString();
+        db.prepare(
+          `UPDATE payment_settings
+           SET method_label = ?, account_name = ?, account_number = ?, bank_or_wallet = ?,
+               qr_image = ?, instructions = ?, updated_at = ?
+           WHERE id = 1`
+        ).run(methodLabel, accountName, accountNumber, bankOrWallet, qrImage, instructions, now);
+
+        const updated = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        return sendJson(req, res, 200, serializePaymentSettings(updated));
+      }
     }
 
     // --- Admin Categories CRUD ---
@@ -1544,6 +1668,62 @@ async function handleApiRequest(req, res, parsedUrl) {
         .all(cust.email)
         .map(serializeOrder);
       return sendJson(req, res, 200, { customer: serializeCustomer(cust), orders });
+    }
+
+    // --- Admin Customer Inquiries ---
+    if (method === 'GET' && pathname === '/api/inquiries') {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const items = db
+        .prepare('SELECT * FROM inquiries ORDER BY datetime(created_at) DESC')
+        .all()
+        .map(serializeInquiry);
+
+      return sendJson(req, res, 200, {
+        items,
+        summary: {
+          totalInquiries: items.length,
+          unreadCount: items.filter((i) => i.status === 'Unread').length,
+          resolvedCount: items.filter((i) => i.status === 'Resolved').length,
+        },
+      });
+    }
+
+    const inqStatusMatch = pathname.match(/^\/api\/inquiries\/([^/]+)\/status$/);
+    if (method === 'PATCH' && inqStatusMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const id = decodeURIComponent(inqStatusMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Inquiry not found.');
+
+      const body = await readJsonBody(req);
+      const status = String(body.status || '').trim();
+      if (!ALLOWED_INQUIRY_STATUSES.has(status)) {
+        throw new HttpError(400, 'Invalid inquiry status.');
+      }
+
+      db.prepare('UPDATE inquiries SET status = ?, updated_at = ? WHERE id = ?').run(
+        status,
+        new Date().toISOString(),
+        id
+      );
+      return sendJson(req, res, 200, serializeInquiry(db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id)));
+    }
+
+    const inqIdMatch = pathname.match(/^\/api\/inquiries\/([^/]+)$/);
+    if (method === 'DELETE' && inqIdMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const id = decodeURIComponent(inqIdMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Inquiry not found.');
+
+      db.prepare('DELETE FROM inquiries WHERE id = ?').run(id);
+      return sendJson(req, res, 200, { deleted: true, id });
     }
 
     // --- Admin Marketing (Promotions & Banner) ---
