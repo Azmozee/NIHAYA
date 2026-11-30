@@ -1324,18 +1324,8 @@ async function handleApiRequest(req, res, parsedUrl) {
 
       const activeOrders = orders.filter((o) => o.status !== 'Cancelled');
       const totalRevenue = activeOrders.reduce((sum, o) => sum + o.total, 0);
-      const totalOrders = orders.length;
+      const totalOrders = activeOrders.length;
       const avgOrder = activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0;
-
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const weeklyOrders = [];
-      for (let offset = 6; offset >= 0; offset--) {
-        const d = new Date();
-        d.setDate(d.getDate() - offset);
-        const key = d.toISOString().slice(0, 10);
-        const count = orders.filter((o) => (o.createdAt || '').slice(0, 10) === key).length;
-        weeklyOrders.push({ day: dayNames[d.getDay()], count });
-      }
 
       const todayDate = new Date();
       const todayKey = getLocalDateKey(todayDate);
@@ -1345,6 +1335,29 @@ async function handleApiRequest(req, res, parsedUrl) {
       const monthStartDate = new Date(todayDate);
       monthStartDate.setDate(monthStartDate.getDate() - 29);
       const monthStartKey = getLocalDateKey(monthStartDate);
+
+      // Bucket active (non-cancelled) orders by local calendar date to match day labels
+      const activeOrdersByDate = new Map();
+      for (const o of activeOrders) {
+        if (!o.createdAt) continue;
+        const created = new Date(o.createdAt);
+        if (Number.isNaN(created.getTime())) continue;
+        const dateKey = getLocalDateKey(created);
+        activeOrdersByDate.set(dateKey, (activeOrdersByDate.get(dateKey) || 0) + 1);
+      }
+
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const weeklyOrders = [];
+      for (let offset = 6; offset >= 0; offset--) {
+        const d = new Date(todayDate);
+        d.setDate(d.getDate() - offset);
+        const key = getLocalDateKey(d);
+        weeklyOrders.push({
+          day: dayNames[d.getDay()],
+          date: key,
+          count: activeOrdersByDate.get(key) || 0,
+        });
+      }
 
       const perDayVisitors =
         Number(db.prepare('SELECT COUNT(*) AS count FROM site_visits WHERE visit_date = ?').get(todayKey)?.count) || 0;
