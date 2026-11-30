@@ -457,6 +457,15 @@ function initSchema() {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      token_hash TEXT PRIMARY KEY,
+      admin_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+    );
   `);
 
   // Non-destructive column migrations for existing databases
@@ -469,6 +478,7 @@ function initSchema() {
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_admin_id ON sessions(admin_id);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_products_public ON products(show_on_website, visibility_status);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_reset_tokens_admin_id ON password_reset_tokens(admin_id);');
 
   // Seed default empty categories only if table is completely empty
   const catCount = db.prepare('SELECT COUNT(*) AS count FROM categories').get().count;

@@ -52,6 +52,14 @@ const {
   serializeInquiry,
 } = require('./db');
 
+const {
+  sendPasswordResetEmail,
+  sendUsernameReminderEmail,
+  sendOrderConfirmationEmail,
+  sendPaymentVerifiedEmail,
+  sendOrderStatusUpdateEmail,
+} = require('./mailer');
+
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '';
@@ -152,6 +160,14 @@ function isRequestHttps(req) {
       req.socket?.encrypted ||
       String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https'
   );
+}
+
+function getPublicBaseUrl(req) {
+  const configured = String(process.env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const proto = isRequestHttps(req) ? 'https' : 'http';
+  const host = req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
 }
 
 function getAllowedCorsOrigin(req) {
@@ -739,14 +755,145 @@ async function handleApiRequest(req, res, parsedUrl) {
       );
     }
 
-    if (
-      method === 'POST' &&
-      (pathname === '/api/auth/forgot-password' ||
-        pathname === '/api/auth/forgot-username' ||
-        pathname === '/api/auth/reset-password')
-    ) {
-      return sendJson(req, res, 501, {
-        message: 'Email recovery is not configured on this server. Contact the system administrator.',
+    if (method === 'POST' && pathname === '/api/auth/forgot-password') {
+      verifyTrustedOrigin(req);
+      const limit = checkRateLimit(`forgot-pw:${getClientIp(req)}`, 5, 15 * 60 * 1000);
+      if (!limit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many recovery requests. Please wait and try again.' },
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+
+      const body = await readJsonBody(req);
+      const email = cleanEmail(body.email, { required: true });
+      const adminRow = db.prepare('SELECT id, full_name, email FROM admins WHERE LOWER(email) = LOWER(?)').get(email);
+
+      if (adminRow) {
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const expiresMinutes = 15;
+        const expiresAt = new Date(nowMs + expiresMinutes * 60 * 1000).toISOString();
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = hashToken(rawToken);
+
+        // Invalidate previous unused reset tokens for this admin and prune expired ones
+        db.prepare('DELETE FROM password_reset_tokens WHERE expires_at <= ? OR (admin_id = ? AND used_at IS NULL)').run(
+          nowIso,
+          adminRow.id
+        );
+        db.prepare(
+          `INSERT INTO password_reset_tokens (token_hash, admin_id, expires_at, used_at, created_at)
+           VALUES (?, ?, ?, NULL, ?)`
+        ).run(tokenHash, adminRow.id, expiresAt, nowIso);
+
+        const resetUrl = `${getPublicBaseUrl(req)}/admin/reset-password.html?token=${encodeURIComponent(rawToken)}`;
+        sendPasswordResetEmail({
+          to: adminRow.email,
+          fullName: adminRow.full_name,
+          resetUrl,
+          expiresMinutes,
+        }).catch((err) => {
+          console.error('[NIHAYA Mail] Failed to send password reset email:', err && err.message ? err.message : err);
+        });
+      }
+
+      // Always return a generic 200 response to prevent admin email enumeration
+      return sendJson(req, res, 200, {
+        ok: true,
+        message: 'If an admin account is linked to that email, a password reset link has been sent.',
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/forgot-username') {
+      verifyTrustedOrigin(req);
+      const limit = checkRateLimit(`forgot-user:${getClientIp(req)}`, 5, 15 * 60 * 1000);
+      if (!limit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many recovery requests. Please wait and try again.' },
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+
+      const body = await readJsonBody(req);
+      const email = cleanEmail(body.email, { required: true });
+      const adminRow = db
+        .prepare('SELECT id, full_name, username, email FROM admins WHERE LOWER(email) = LOWER(?)')
+        .get(email);
+
+      if (adminRow) {
+        const loginUrl = `${getPublicBaseUrl(req)}/admin/login.html`;
+        sendUsernameReminderEmail({
+          to: adminRow.email,
+          fullName: adminRow.full_name,
+          username: adminRow.username,
+          loginUrl,
+        }).catch((err) => {
+          console.error('[NIHAYA Mail] Failed to send username reminder email:', err && err.message ? err.message : err);
+        });
+      }
+
+      return sendJson(req, res, 200, {
+        ok: true,
+        message: 'If an admin account is linked to that email, your username has been sent.',
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/reset-password') {
+      verifyTrustedOrigin(req);
+      const limit = checkRateLimit(`reset-pw:${getClientIp(req)}`, 10, 15 * 60 * 1000);
+      if (!limit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many password reset attempts. Please wait and try again.' },
+          { 'Retry-After': String(limit.retryAfterSec) }
+        );
+      }
+
+      const body = await readJsonBody(req);
+      const rawToken = String(body.token || '').trim();
+      const newPassword = String(body.newPassword || '');
+
+      if (!rawToken || rawToken.length < 32 || rawToken.length > 200) {
+        throw new HttpError(400, 'Invalid or missing password reset token.');
+      }
+      if (newPassword.length < 10 || newPassword.length > 200) {
+        throw new HttpError(400, 'New password must be between 10 and 200 characters.');
+      }
+
+      const tokenHash = hashToken(rawToken);
+      const nowIso = new Date().toISOString();
+
+      runInTransaction(() => {
+        const tokenRow = db
+          .prepare('SELECT * FROM password_reset_tokens WHERE token_hash = ?')
+          .get(tokenHash);
+
+        if (!tokenRow || tokenRow.used_at || tokenRow.expires_at <= nowIso) {
+          throw new HttpError(400, 'This password reset link is invalid or has expired. Please request a new one.');
+        }
+
+        db.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE token_hash = ?').run(nowIso, tokenHash);
+        db.prepare(
+          `UPDATE admins
+           SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+           WHERE id = ?`
+        ).run(hashPassword(newPassword), nowIso, tokenRow.admin_id);
+        // Revoke all existing sessions after a password reset
+        db.prepare('DELETE FROM sessions WHERE admin_id = ?').run(tokenRow.admin_id);
+      });
+
+      return sendJson(req, res, 200, {
+        ok: true,
+        message: 'Password updated successfully. You can now log in.',
       });
     }
 
@@ -1075,6 +1222,14 @@ async function handleApiRequest(req, res, parsedUrl) {
         }
 
         return db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+      });
+
+      const fullOrder = serializeOrder(createdRow);
+      const statusApiUrl = createdRow.tracking_token
+        ? `${getPublicBaseUrl(req)}/api/public/orders/${encodeURIComponent(createdRow.id)}?token=${encodeURIComponent(createdRow.tracking_token)}`
+        : '';
+      sendOrderConfirmationEmail({ order: fullOrder, statusApiUrl }).catch((err) => {
+        console.error('[NIHAYA Mail] Failed to send order confirmation email:', err && err.message ? err.message : err);
       });
 
       return sendJson(req, res, 201, serializePublicOrderStatus(createdRow, true));
@@ -1599,7 +1754,13 @@ async function handleApiRequest(req, res, parsedUrl) {
         new Date().toISOString(),
         id
       );
-      return sendJson(req, res, 200, serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)));
+      const updatedOrder = serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id));
+      if (status !== existing.status && status !== 'Pending') {
+        sendOrderStatusUpdateEmail({ order: updatedOrder }).catch((err) => {
+          console.error('[NIHAYA Mail] Failed to send order status email:', err && err.message ? err.message : err);
+        });
+      }
+      return sendJson(req, res, 200, updatedOrder);
     }
 
     const orderPayMatch = pathname.match(/^\/api\/orders\/([^/]+)\/payment-status$/);
@@ -1621,7 +1782,13 @@ async function handleApiRequest(req, res, parsedUrl) {
       db.prepare(
         'UPDATE orders SET payment_status = ?, payment_verified_at = ?, updated_at = ? WHERE id = ?'
       ).run(paymentStatus, verifiedAt, new Date().toISOString(), id);
-      return sendJson(req, res, 200, serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)));
+      const updatedOrder = serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id));
+      if (paymentStatus === 'Paid' && existing.payment_status !== 'Paid') {
+        sendPaymentVerifiedEmail({ order: updatedOrder }).catch((err) => {
+          console.error('[NIHAYA Mail] Failed to send payment verified email:', err && err.message ? err.message : err);
+        });
+      }
+      return sendJson(req, res, 200, updatedOrder);
     }
 
     const orderProofMatch = pathname.match(/^\/api\/orders\/([^/]+)\/proof$/);
