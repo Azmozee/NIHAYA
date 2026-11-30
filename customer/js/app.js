@@ -387,9 +387,12 @@ function renderProductGrid(items, container = null) {
       <div class="store-state-box">
         <p class="store-state-box__title">No products found</p>
         <p class="store-state-box__desc">Try adjusting your search or category filter to find what you're looking for.</p>
-        ${!container ? '<button class="btn btn--secondary" onclick="resetShopFilters()">Reset Filters</button>' : ""}
+        ${!container ? '<button type="button" class="btn btn--secondary" data-action="reset-shop-filters">Reset Filters</button>' : ""}
       </div>
     `;
+    productsContainer
+      .querySelector('[data-action="reset-shop-filters"]')
+      ?.addEventListener("click", () => window.resetShopFilters());
     return;
   }
 
@@ -2140,6 +2143,28 @@ function applyCategoryFromUrl() {
   }
 }
 
+// Contact Page Functions (CSP-safe form submit handler)
+function initContactPage() {
+  const form =
+    document.getElementById("contact-inquiry-form") ||
+    document.querySelector(".inquiry-form");
+  if (!form) return;
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = document.getElementById("contact-name")?.value.trim();
+    const email = document.getElementById("contact-email")?.value.trim();
+    const message = document.getElementById("contact-msg")?.value.trim();
+    if (!name || !email || !message) return;
+
+    showToast(
+      "Message sent!",
+      "Thank you for reaching out. We will get back to you shortly.",
+    );
+    form.reset();
+  });
+}
+
 // Initialization (guarded against accidental duplicate initialization)
 let nihayaCustomerInitialized = false;
 
@@ -2202,6 +2227,10 @@ document.addEventListener("DOMContentLoaded", () => {
       initRecentChips();
       initCategoryChips();
       loadSearchRecommendations();
+      break;
+
+    case "contact":
+      initContactPage();
       break;
   }
 });

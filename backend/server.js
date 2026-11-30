@@ -181,6 +181,7 @@ function buildSecurityHeaders(req, { isUpload = false, isApi = false } = {}) {
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob:",
       "connect-src 'self'",
+      "frame-src 'self' https://www.google.com https://maps.google.com",
       "object-src 'none'",
       "base-uri 'self'",
       "frame-ancestors 'none'",

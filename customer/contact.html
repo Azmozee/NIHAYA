@@ -83,13 +83,7 @@
           <!-- Send an inquiry -->
           <div class="contact-box">
             <h2 class="contact-box__title">Send an inquiry</h2>
-            <form
-              class="inquiry-form"
-              onsubmit="
-                event.preventDefault();
-                alert('Message sent! We will get back to you shortly.');
-              "
-            >
+            <form class="inquiry-form" id="contact-inquiry-form">
               <div class="inquiry-group">
                 <label class="inquiry-label" for="contact-name">Name *</label>
                 <input
