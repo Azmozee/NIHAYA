@@ -1096,11 +1096,10 @@ async function handleApiRequest(req, res, parsedUrl) {
         .all()
         .map(serializeOrder);
 
-      const totalRevenue = orders
-        .filter((o) => o.status !== 'Cancelled')
-        .reduce((sum, o) => sum + o.total, 0);
+      const activeOrders = orders.filter((o) => o.status !== 'Cancelled');
+      const totalRevenue = activeOrders.reduce((sum, o) => sum + o.total, 0);
       const totalOrders = orders.length;
-      const avgOrder = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+      const avgOrder = activeOrders.length > 0 ? Math.round(totalRevenue / activeOrders.length) : 0;
 
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       const weeklyOrders = [];
@@ -1126,7 +1125,8 @@ async function handleApiRequest(req, res, parsedUrl) {
         stockWatch: [...products].sort((a, b) => a.stock - b.stock).slice(0, 7),
         alerts: {
           lowStockCount: products.filter((p) => p.stock > 0 && p.stock <= 9).length,
-          failedPaymentsCount: orders.filter((o) => o.paymentStatus === 'Payment Pending').length,
+          pendingPaymentsCount: activeOrders.filter((o) => o.paymentStatus === 'Payment Pending').length,
+          failedPaymentsCount: activeOrders.filter((o) => o.paymentStatus === 'Payment Pending').length,
           pendingOrdersCount: orders.filter((o) => o.status === 'Pending').length,
         },
       });
