@@ -23,6 +23,11 @@
           <i data-lucide="x"></i>
         </button>
 
+        <!-- Nihaya Logo at Top of Sidebar -->
+        <a href="./dashboard.html" class="sidebar-brand" aria-label="NIHAYA Dashboard">
+          <img src="./assets/images/nihaya-logo.png" alt="NIHAYA" />
+        </a>
+
         <nav class="sidebar-nav" id="sidebar-nav">
           <a href="./dashboard.html" class="nav-pill" data-page="dashboard">
             <i data-lucide="home"></i>
@@ -51,31 +56,38 @@
         <!-- Top White Header Bar & Admin Profile Dropdown -->
         <header class="topbar" id="topbar">
           <div class="topbar-left">
-            <a href="./dashboard.html" class="topbar-logo">
-              <img id="header-logo-img" src="./assets/images/nihaya-logo.png" alt="NIHAYA" />
-            </a>
+            <button
+              id="mobile-menu-btn"
+              type="button"
+              class="mobile-menu-btn mobile-only"
+              aria-label="Open navigation"
+              aria-controls="sidebar"
+              aria-expanded="false"
+            >
+              <i data-lucide="menu"></i>
+            </button>
+            <span class="topbar-title">Dashboard</span>
           </div>
 
           <div class="topbar-right">
             <div class="profile-anchor">
               <button id="profile-btn" type="button" class="profile-trigger">
-                <span id="topbar-avatar" class="profile-orb"></span>
-                <span id="topbar-admin-name" class="profile-name">Racman</span>
+                <span id="topbar-avatar" class="profile-orb">A</span>
+                <span class="profile-meta">
+                  <span id="topbar-admin-name" class="profile-name">Admin</span>
+                  <span class="profile-role">Admin</span>
+                </span>
                 <i data-lucide="chevron-down" class="profile-chevron"></i>
               </button>
 
               <div id="profile-popover" class="profile-popover hidden">
                 <div class="popover-user">
-                  <strong id="dropdown-admin-name">Racman</strong>
-                  <span id="dropdown-admin-email">admin@example.com</span>
+                  <strong id="dropdown-admin-name">Admin</strong>
+                  <span id="dropdown-admin-email"></span>
                 </div>
                 <button type="button" class="popover-link" id="dropdown-account-btn">
                   <i data-lucide="user"></i>
                   My account
-                </button>
-                <button type="button" class="popover-link" id="dropdown-reset-btn">
-                  <i data-lucide="rotate-ccw"></i>
-                  Reset demo data
                 </button>
                 <button type="button" class="popover-link danger" id="dropdown-logout-btn">
                   <i data-lucide="log-out"></i>

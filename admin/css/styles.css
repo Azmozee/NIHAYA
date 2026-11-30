@@ -59,6 +59,11 @@ body {
   color: var(--ink-dark);
   background: linear-gradient(135deg, #e3efe7 0%, #c8ddd0 100%);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+body.mobile-nav-open {
+  overflow: hidden;
 }
 
 a {
@@ -98,17 +103,38 @@ button {
   background: linear-gradient(90deg, #0f6b36 0%, #084a25 100%);
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  padding: 156px 20px 32px;
+  justify-content: space-between;
+  padding: 24px 20px 24px;
+  gap: 24px;
   z-index: 40;
   transition: transform 0.22s ease;
   user-select: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Nihaya Logo at Top of Left Sidebar (Logo Only, No White Box) */
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-brand img {
+  height: 54px;
+  width: auto;
+  object-fit: contain;
 }
 
 .sidebar-nav {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  justify-content: flex-start;
+  padding-top: 28px;
+  gap: 20px;
 }
 
 .nav-pill {
@@ -146,6 +172,7 @@ button {
 /* Right Main Column */
 .main-wrap {
   min-height: 100vh;
+  min-width: 0;
   padding-left: var(--sidebar-w);
   display: flex;
   flex-direction: column;
@@ -183,6 +210,15 @@ button {
   object-fit: contain;
 }
 
+.topbar-title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: var(--primary);
+}
+
 .profile-anchor {
   position: relative;
 }
@@ -190,9 +226,9 @@ button {
 .profile-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
-  border-radius: var(--radius-full);
+  gap: 12px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 14px;
   transition: background-color 0.15s;
 }
 
@@ -201,20 +237,46 @@ button {
 }
 
 .profile-orb {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, #74c28e 0%, #0f6b36 58%, #073f1f 100%);
-  background-size: cover;
-  background-position: center;
-  display: inline-block;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 2px solid var(--surface-dark);
   flex-shrink: 0;
 }
 
+.profile-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-meta {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.2;
+}
+
 .profile-name {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ink-dark);
+}
+
+.profile-role {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-subtle);
+  margin-top: 1px;
 }
 
 .profile-chevron {
@@ -294,6 +356,7 @@ button {
 
 .page-root {
   flex: 1;
+  min-width: 0;
   padding: 32px 64px 48px;
   max-width: 1220px;
   width: 100%;
@@ -304,6 +367,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 22px;
+  min-width: 0;
+}
+
+.page-stack > * {
+  min-width: 0;
 }
 
 /* Deep Forest Green Hero Banner */
@@ -382,6 +450,7 @@ button {
   border-radius: var(--radius-xl);
   padding: 22px 24px;
   box-shadow: var(--shadow-card);
+  min-width: 0;
 }
 
 .card-head {
@@ -459,6 +528,29 @@ button {
   display: grid;
   grid-template-columns: 1fr 1.65fr;
   gap: 28px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid-3 > *,
+.grid-dash-row1 > *,
+.grid-dash-row2 > *,
+.grid-marketing > *,
+.grid-account > *,
+.grid-add-product > *,
+.form-grid-2 > * {
+  min-width: 0;
+}
+
+.dash-order-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
 }
 
 /* Centered KPI Cards (Products, Customers, Marketing, Orders) */
@@ -774,7 +866,10 @@ button {
 
 /* Figma Data Tables */
 .table-scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table.figma-table {
@@ -855,11 +950,12 @@ table.figma-table tbody tr:hover {
   font-weight: 500;
 }
 
-/* Soft Figma Status Pills */
+/* Soft Status Pills (Order, Payment, Product & Customer Statuses) */
 .status-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   padding: 4px 12px;
   border-radius: var(--radius-full);
   font-size: 11.5px;
@@ -867,9 +963,24 @@ table.figma-table tbody tr:hover {
   white-space: nowrap;
 }
 
+.pill-amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pill-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.pill-purple {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
 .pill-green {
-  background: var(--surface);
-  color: var(--primary);
+  background: #dcfce7;
+  color: #15803d;
 }
 
 .pill-mid {
@@ -878,13 +989,43 @@ table.figma-table tbody tr:hover {
 }
 
 .pill-red {
-  background: var(--danger-bg);
-  color: var(--danger);
+  background: #fee2e2;
+  color: #dc2626;
 }
 
 .pill-gray {
   background: #eef2f0;
   color: var(--ink-subtle);
+}
+
+.payment-toggle-pill {
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: filter 0.14s ease, transform 0.1s ease, border-color 0.14s ease;
+}
+
+.payment-toggle-pill:hover {
+  filter: brightness(0.95);
+  border-color: currentColor;
+}
+
+.payment-verify-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.25px solid var(--primary);
+  color: var(--primary);
+  background: var(--white);
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.payment-verify-btn:hover {
+  background: var(--primary);
+  color: var(--white);
 }
 
 /* =========================================================
@@ -907,23 +1048,69 @@ table.figma-table tbody tr:hover {
   justify-content: center;
   margin-bottom: 14px;
   cursor: pointer;
+  overflow: hidden;
 }
 
-.cat-icon-art {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--primary);
+.cat-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cat-photo-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(15, 107, 54, 0.08);
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.cat-icon-art svg {
-  width: 34px;
-  height: 34px;
+.cat-photo-empty:hover {
+  background: var(--white);
+  color: var(--primary);
+}
+
+.cat-photo-empty svg {
+  width: 22px;
+  height: 22px;
+  color: var(--primary);
+}
+
+.cat-upload-box {
+  border: 1.5px dashed var(--border);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  min-height: 124px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cat-upload-box.drag-over {
+  background: var(--surface-mid);
+  border-color: var(--primary);
+}
+
+.cat-upload-preview {
+  width: 100%;
+  max-height: 132px;
+  border-radius: 10px;
+  object-fit: cover;
+  display: block;
 }
 
 .cat-preview-tools {
@@ -1109,6 +1296,19 @@ table.figma-table tbody tr:hover {
   text-align: center;
   color: var(--ink-muted);
   font-size: 13.5px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.upload-dropzone.drag-over {
+  background: var(--surface-mid);
+  border-color: var(--primary);
+}
+
+.upload-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .gallery-slots {
@@ -1118,6 +1318,7 @@ table.figma-table tbody tr:hover {
 }
 
 .gallery-slot {
+  position: relative;
   height: 92px;
   border: 1.5px dashed var(--border);
   background: var(--surface);
@@ -1128,12 +1329,49 @@ table.figma-table tbody tr:hover {
   color: var(--primary);
   cursor: pointer;
   overflow: hidden;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gallery-slot:hover,
+.gallery-slot.drag-over {
+  background: var(--surface-mid);
+  border-color: var(--primary);
+}
+
+.gallery-slot.has-image {
+  border-style: solid;
+  border-color: var(--surface-dark);
 }
 
 .gallery-slot img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+
+.gallery-remove-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(18, 48, 31, 0.78);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease;
+}
+
+.gallery-remove-btn:hover {
+  background: var(--danger);
+}
+
+.gallery-remove-btn svg {
+  width: 13px;
+  height: 13px;
 }
 
 /* Toggle Switch */
@@ -1382,10 +1620,13 @@ table.figma-table tbody tr:hover {
 .figma-cust-val {
   color: var(--primary);
   text-align: right;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .figma-cust-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1475,6 +1716,7 @@ table.figma-table tbody tr:hover {
   background: #f5faf7;
   border-top: 1px solid #e8f1ec;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1659,6 +1901,7 @@ body.auth-page {
 .auth-links {
   margin-top: 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1759,6 +2002,27 @@ body.auth-page {
   display: none;
 }
 
+.mobile-menu-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--primary);
+  background: var(--surface);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mobile-menu-btn:hover {
+  background: var(--surface-mid);
+}
+
+.mobile-menu-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
 .mobile-backdrop {
   position: fixed;
   inset: 0;
@@ -1768,22 +2032,46 @@ body.auth-page {
 
 .mobile-close-btn {
   position: absolute;
-  top: 18px;
-  right: 18px;
+  top: 16px;
+  right: 16px;
   width: 36px;
   height: 36px;
   border-radius: 50%;
   color: var(--white);
+  background: rgba(255, 255, 255, 0.12);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.15s ease;
 }
 
+.mobile-close-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Small Desktop / Large Tablet Landscape */
 @media (max-width: 1180px) {
+  :root {
+    --sidebar-w: 240px;
+  }
+  .topbar {
+    padding: 0 28px;
+  }
+  .nav-pill {
+    height: 58px;
+    padding: 0 20px;
+    gap: 18px;
+    font-size: 16.5px;
+  }
   .page-root {
     padding: 24px 28px 40px;
   }
-  .grid-dash-row1,
+  .grid-dash-row1 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-dash-row1 > :last-child {
+    grid-column: 1 / -1;
+  }
   .grid-dash-row2,
   .grid-marketing,
   .grid-account,
@@ -1792,31 +2080,374 @@ body.auth-page {
   }
 }
 
-@media (max-width: 920px) {
+/* Tablet Portrait & Mobile Navigation Drawer */
+@media (max-width: 1024px) {
   .mobile-only {
     display: inline-flex;
   }
   .sidebar {
     transform: translateX(-100%);
-    padding-top: 86px;
-    width: 268px;
+    padding: 64px 18px 24px;
+    width: min(280px, 84vw);
+    box-shadow: 12px 0 36px rgba(4, 38, 18, 0.28);
   }
   .app-shell.mobile-open .sidebar {
     transform: translateX(0);
+  }
+  .sidebar-nav {
+    padding-top: 16px;
+    gap: 12px;
+  }
+  .nav-pill {
+    height: 52px;
+    padding: 0 20px;
+    gap: 16px;
+    font-size: 16px;
+  }
+  .nav-pill svg {
+    width: 22px;
+    height: 22px;
   }
   .main-wrap {
     padding-left: 0;
   }
   .topbar {
-    padding: 0 18px;
+    padding: 0 20px;
+    gap: 12px;
+  }
+  .topbar-left {
+    min-width: 0;
+    gap: 12px;
+  }
+  .topbar-title {
+    font-size: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .page-root {
-    padding: 20px 16px 36px;
+    padding: 22px 20px 40px;
   }
-  .grid-3 {
-    grid-template-columns: 1fr;
+  .hero-banner {
+    padding: 22px 24px;
   }
-  .hero-search {
+  .hero-banner h1 {
+    font-size: 30px;
+  }
+  .hero-controls {
     width: 100%;
   }
+  .hero-search {
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 0;
+  }
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .cat-add-dashed {
+    min-height: 220px;
+  }
+  table.figma-table {
+    min-width: 640px;
+  }
+  .auth-header {
+    padding: 0 24px;
+  }
 }
+
+/* Mobile Phones */
+@media (max-width: 640px) {
+  :root {
+    --header-h: 62px;
+  }
+  .topbar {
+    padding: 0 14px;
+  }
+  .topbar-title {
+    font-size: 20px;
+  }
+  .profile-trigger {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .profile-orb {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+  .profile-meta {
+    display: none;
+  }
+  .profile-popover {
+    width: min(220px, calc(100vw - 24px));
+  }
+  .page-root {
+    padding: 16px 12px 32px;
+  }
+  .page-stack {
+    gap: 16px;
+  }
+  .hero-banner {
+    padding: 18px 16px;
+    border-radius: 16px;
+    gap: 14px;
+  }
+  .hero-banner h1 {
+    font-size: 24px;
+  }
+  .hero-banner p {
+    font-size: 13px;
+  }
+  .hero-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .hero-search {
+    flex: none;
+    width: 100%;
+  }
+  .hero-controls .btn-hero-green,
+  .hero-controls .btn-white {
+    width: 100%;
+  }
+  .card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .card-head {
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .grid-3,
+  .grid-dash-row1,
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .grid-dash-row1 > :last-child {
+    grid-column: auto;
+  }
+  .grid-dash-row2,
+  .grid-marketing,
+  .grid-account,
+  .grid-add-product {
+    gap: 14px;
+  }
+  .kpi-card {
+    padding: 16px;
+    gap: 8px;
+  }
+  .kpi-value {
+    font-size: 28px;
+  }
+  .rev-big {
+    font-size: 26px;
+  }
+  .mini-stats-3 {
+    gap: 6px;
+  }
+  .mini-stat-val {
+    font-size: 15px;
+  }
+  .visitors-val {
+    font-size: 20px;
+  }
+  .weekly-bars {
+    gap: 4px;
+    height: 112px;
+  }
+  .bar-num,
+  .bar-day {
+    font-size: 10.5px;
+  }
+  .dash-order-row {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .dash-order-meta {
+    gap: 8px;
+    margin-left: auto;
+  }
+  .filter-pills {
+    width: 100%;
+    gap: 6px;
+  }
+  .filter-pill {
+    padding: 5px 11px;
+    font-size: 11.5px;
+  }
+  table.figma-table th,
+  table.figma-table td {
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  .gallery-slot {
+    height: 78px;
+  }
+  .cat-add-dashed {
+    min-height: 160px;
+  }
+  .promo-row {
+    padding: 12px;
+  }
+  .modal-overlay {
+    padding: 10px;
+  }
+  .modal-box {
+    max-height: 92vh;
+    border-radius: 18px;
+  }
+  .modal-header {
+    padding: 14px 16px;
+  }
+  .modal-body {
+    padding: 16px;
+  }
+  .modal-footer {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .modal-box.modal-figma-customer .modal-body,
+  .modal-box.modal-figma-order .modal-body {
+    padding: 18px 16px;
+    max-height: 90vh;
+  }
+  .figma-cust-name {
+    font-size: 22px;
+  }
+  .figma-cust-row {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .figma-cust-actions {
+    gap: 8px;
+  }
+  .figma-cust-actions .btn-outline,
+  .figma-cust-actions .btn-solid,
+  .figma-cust-actions .btn-danger-outline {
+    padding: 10px 16px;
+    font-size: 13.5px;
+  }
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+  }
+  .toast {
+    border-radius: 14px;
+    font-size: 13px;
+    padding: 10px 14px;
+  }
+  .auth-header {
+    padding: 0 16px;
+  }
+  .topbar-logo img {
+    height: 38px;
+  }
+  .auth-main {
+    padding: 20px 12px;
+  }
+  .auth-card {
+    padding: 24px 20px;
+    border-radius: 18px;
+  }
+  .auth-card h1 {
+    font-size: 24px;
+  }
+}
+
+/* Very Small Phones */
+@media (max-width: 400px) {
+  .mini-stats-3,
+  .visitors-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mini-stat-val {
+    font-size: 14px;
+  }
+  .visitors-val {
+    font-size: 18px;
+  }
+  .figma-cust-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .figma-cust-actions > * {
+    width: 100%;
+    margin-right: 0 !important;
+  }
+}
+
+/* Protected Route Guard: prevent unauthenticated UI flash before session check completes */
+body[data-page]:not(.auth-ready) #app-shell {
+  display: none;
+}
+
+/* Product Visibility Controls (Add/Edit Product & All Products Table) */
+.visibility-panel {
+  background: var(--surface-soft, #f4faf6);
+  border: 1px solid #d7e8de;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.visibility-select {
+  appearance: none;
+  border-radius: 999px;
+  padding: 6px 26px 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 10px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23334155' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.visibility-select.vis-published {
+  background-color: #e6f6ec;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.visibility-select.vis-hidden {
+  background-color: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+#confirm-root {
+  z-index: 70;
+}
+
+.figma-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-box.modal-figma-order .modal-body,
+.modal-box.modal-figma-customer .modal-body {
+  overflow-y: auto;
+  max-height: 86vh;
+}
+
+.order-proof-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  font-size: 13px;
+}
+
+.visibility-select.vis-out {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+

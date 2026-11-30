@@ -1,20 +1,18 @@
 /* =========================================================
-   NIHAYA Admin - Single Backend-Ready Application Script
+   NIHAYA Admin - Secure Backend-Connected Application Script
    =========================================================
    Structure (all inside one file, mirroring customer/js/app.js):
-   1. CONFIG           - API base URL, USE_MOCK_API flag, REST endpoints
-   2. MOCK DATABASE    - Seed data + localStorage helpers (used in mock mode)
-   3. API CLIENT       - Centralized fetch wrapper (GET/POST/PUT/PATCH/DELETE)
-   4. AUTH SERVICE     - Login, logout, Bearer token session, route guard
-   5. DOMAIN SERVICES  - Async CRUD for Dashboard, Products, Categories,
+   1. CONFIG           - API base URL & REST endpoints
+   2. API CLIENT       - Centralized fetch wrapper with HttpOnly cookies
+                         (credentials: 'include') and X-CSRF-Token protection
+   3. AUTH SERVICE     - Server-verified cookie session & route guards
+                         (zero tokens or credentials stored in JS storage)
+   4. DOMAIN SERVICES  - Live REST API CRUD for Dashboard, Products, Categories,
                          Orders, Customers, Marketing, and Account
-   6. VALIDATORS       - Reusable form validation & inline error helpers
-   7. UI HELPERS       - Formatters, badges, modals, confirms, toasts, states
-   8. PAGE CONTROLLERS - Render & event logic for each HTML page
-   9. APP BOOTSTRAP    - Initializes auth guard, topbar, and current page
-
-   HOW TO CONNECT A REAL BACKEND:
-   Set USE_MOCK_API: false and update API_BASE_URL below (or via window.__NIHAYA_ENV__).
+   5. VALIDATORS       - Reusable form validation & inline error helpers
+   6. UI HELPERS       - Formatters, badges, modals, confirms, toasts, states
+   7. PAGE CONTROLLERS - Render & event logic for each HTML page
+   8. APP BOOTSTRAP    - Verifies admin session via backend before rendering
    ========================================================= */
 
 /* ---------------------------------------------------------
@@ -24,12 +22,34 @@
 (function () {
   const overrides = window.__NIHAYA_ENV__ || {};
 
+  function resolveDefaultApiBase() {
+    if (overrides.API_BASE_URL) {
+      return String(overrides.API_BASE_URL).replace(/\/+$/, '');
+    }
+    const { protocol, hostname, port, origin } = window.location;
+    if ((protocol === 'http:' || protocol === 'https:') && port === '5000') {
+      return `${origin}/api`;
+    }
+    if ((protocol === 'http:' || protocol === 'https:') && hostname === '127.0.0.1') {
+      return 'http://127.0.0.1:5000/api';
+    }
+    if ((protocol === 'http:' || protocol === 'https:') && hostname === 'localhost') {
+      return 'http://localhost:5000/api';
+    }
+    if (hostname && (protocol === 'http:' || protocol === 'https:')) {
+      return `${origin}/api`;
+    }
+    return 'http://localhost:5000/api';
+  }
+
+  const apiBaseUrl = resolveDefaultApiBase();
+  const apiOrigin = apiBaseUrl.replace(/\/api\/?$/, '');
+
   const CONFIG = Object.freeze({
-    API_BASE_URL: String(overrides.API_BASE_URL || 'http://localhost:5000/api').replace(/\/+$/, ''),
-    USE_MOCK_API: overrides.USE_MOCK_API !== undefined ? Boolean(overrides.USE_MOCK_API) : true,
+    API_BASE_URL: apiBaseUrl,
+    API_ORIGIN: apiOrigin,
     API_TIMEOUT_MS: Number(overrides.API_TIMEOUT_MS) || 15000,
-    REQUIRE_AUTH: overrides.REQUIRE_AUTH !== undefined ? Boolean(overrides.REQUIRE_AUTH) : false,
-    MOCK_DELAY_MS: Number(overrides.MOCK_DELAY_MS ?? 120),
+    REQUIRE_AUTH: true,
     ROLES: Object.freeze({
       ADMIN: 'admin',
       MANAGER: 'manager',
@@ -49,10 +69,12 @@
       CATEGORIES: '/categories',
       ORDERS: '/orders',
       CUSTOMERS: '/customers',
+      INQUIRIES: '/inquiries',
       PROMOTIONS: '/marketing/promotions',
       BANNER: '/marketing/banner',
       ACCOUNT_PROFILE: '/account/profile',
       ACCOUNT_PASSWORD: '/account/password',
+      PAYMENT_SETTINGS: '/settings/payment',
     }),
   });
 
@@ -62,312 +84,10 @@
 
 
 /* =========================================================
-   NIHAYA Admin - Mock Dataset & LocalStorage Persistence
-   Used only when NIHAYA.config.USE_MOCK_API === true
-   ========================================================= */
-
-(function () {
-  const STORAGE_KEY = 'nihaya_figma_admin_v5';
-
-  const SEED_DATA = {
-    categories: [
-      { id: 'cat-cellphone', name: 'Cellphone', icon: 'smartphone', stockStatus: 'In stock', visibility: 'Visible in shop' },
-      { id: 'cat-laptop', name: 'Laptop', icon: 'laptop', stockStatus: 'In stock', visibility: 'Visible in shop' },
-      { id: 'cat-airbuds', name: 'Airbuds', icon: 'headphones', stockStatus: 'In stock', visibility: 'Visible in shop' },
-      { id: 'cat-charger', name: 'Charger', icon: 'plug-zap', stockStatus: 'In stock', visibility: 'Visible in shop' },
-      { id: 'cat-powerbank', name: 'Powerbank', icon: 'battery-charging', stockStatus: 'In stock', visibility: 'Visible in shop' },
-    ],
-
-    products: [
-      {
-        id: 'PRD-1001',
-        name: 'USB-C fast charger',
-        category: 'Charger',
-        price: 1299,
-        stock: 48,
-        sales: 312,
-        featured: true,
-        image: '',
-        description: 'Compact 65W GaN USB-C fast charger for laptops, tablets, and phones.',
-        boxContents: '65W charger, 2m USB-C cable, quick guide',
-        specs: { brand: 'NIHAYA', model: 'GaN-65', ram: '', storage: '', display: '', battery: '', color: 'Matte White', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1002',
-        name: 'Phone case',
-        category: 'Cellphone',
-        price: 498,
-        stock: 126,
-        sales: 268,
-        featured: false,
-        image: '',
-        description: 'Shockproof translucent matte case with MagSafe ring.',
-        boxContents: 'Phone case, microfiber wipe',
-        specs: { brand: 'NIHAYA', model: 'Shield Pro', ram: '', storage: '', display: '', battery: '', color: 'Forest Smoke', warranty: '6 months' },
-      },
-      {
-        id: 'PRD-1003',
-        name: 'Wireless earbuds',
-        category: 'Airbuds',
-        price: 2150,
-        stock: 9,
-        sales: 190,
-        featured: true,
-        image: '',
-        description: 'Active noise cancelling true wireless earbuds with 36-hour case.',
-        boxContents: 'Earbuds, charging case, ear tips, USB-C cable',
-        specs: { brand: 'NIHAYA', model: 'AirBuds ANC', ram: '', storage: '', display: '', battery: '36 hours', color: 'Graphite', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1004',
-        name: 'Power bank 30,000 mAh',
-        category: 'Powerbank',
-        price: 799,
-        stock: 4,
-        sales: 154,
-        featured: true,
-        image: '',
-        description: 'High-capacity PD fast-charging power bank with LED wattage display.',
-        boxContents: 'Power bank, braided USB-C cable',
-        specs: { brand: 'NIHAYA', model: 'PB-30K', ram: '', storage: '', display: 'LED %', battery: '30,000 mAh', color: 'Obsidian', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1005',
-        name: 'Everyday laptop',
-        category: 'Laptop',
-        price: 24990,
-        stock: 12,
-        sales: 86,
-        featured: true,
-        image: '',
-        description: 'Slim 14-inch aluminum ultrabook built for school and everyday productivity.',
-        boxContents: 'Laptop, 65W USB-C charger, sleeve',
-        specs: { brand: 'NIHAYA', model: 'Book 14', ram: '16 GB', storage: '512 GB SSD', display: '14-inch FHD IPS', battery: '12 hours', color: 'Silver', warranty: '2 years' },
-      },
-      {
-        id: 'PRD-1006',
-        name: 'Smartphone X',
-        category: 'Cellphone',
-        price: 12990,
-        stock: 18,
-        sales: 134,
-        featured: true,
-        image: '',
-        description: '5G smartphone with 120Hz AMOLED display and 50MP OIS camera.',
-        boxContents: 'Phone, 65W charger, USB-C cable, clear case',
-        specs: { brand: 'NIHAYA', model: 'X 5G', ram: '8 GB', storage: '256 GB', display: '6.5-inch AMOLED', battery: '5,000 mAh', color: 'Phantom Black', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1007',
-        name: 'Budget friendly phone',
-        category: 'Cellphone',
-        price: 5990,
-        stock: 0,
-        sales: 94,
-        featured: false,
-        image: '',
-        description: 'Reliable everyday smartphone with all-day battery life.',
-        boxContents: 'Phone, charger, USB-C cable',
-        specs: { brand: 'NIHAYA', model: 'Lite A1', ram: '6 GB', storage: '128 GB', display: '6.5-inch LCD', battery: '5,000 mAh', color: 'Mint Green', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1008',
-        name: 'Dual port wall charger',
-        category: 'Charger',
-        price: 699,
-        stock: 64,
-        sales: 142,
-        featured: false,
-        image: '',
-        description: 'Dual USB-C + USB-A 35W travel wall adapter.',
-        boxContents: 'Wall adapter, warranty card',
-        specs: { brand: 'NIHAYA', model: 'Duo-35', ram: '', storage: '', display: '', battery: '', color: 'White', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1009',
-        name: 'Gaming laptop pro',
-        category: 'Laptop',
-        price: 54990,
-        stock: 2,
-        sales: 49,
-        featured: true,
-        image: '',
-        description: '16-inch 165Hz QHD gaming powerhouse with RTX graphics.',
-        boxContents: 'Laptop, 240W power brick',
-        specs: { brand: 'NIHAYA', model: 'Pro 16G', ram: '32 GB', storage: '1 TB SSD', display: '16-inch QHD 165Hz', battery: '90 Wh', color: 'Slate Black', warranty: '2 years' },
-      },
-      {
-        id: 'PRD-1010',
-        name: 'AirBuds Lite',
-        category: 'Airbuds',
-        price: 1299,
-        stock: 0,
-        sales: 120,
-        featured: false,
-        image: '',
-        description: 'Featherweight Bluetooth 5.4 earbuds with clear call mic.',
-        boxContents: 'Earbuds, charging case, cable',
-        specs: { brand: 'NIHAYA', model: 'Lite 5.4', ram: '', storage: '', display: '', battery: '24 hours', color: 'Pearl White', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1011',
-        name: 'Power bank 20,000 mAh',
-        category: 'Powerbank',
-        price: 1499,
-        stock: 19,
-        sales: 110,
-        featured: false,
-        image: '',
-        description: 'Airline-safe slim aluminum power bank with built-in USB-C cable.',
-        boxContents: 'Power bank, pouch',
-        specs: { brand: 'NIHAYA', model: 'Slim-20K', ram: '', storage: '', display: '', battery: '20,000 mAh', color: 'Space Gray', warranty: '1 year' },
-      },
-      {
-        id: 'PRD-1012',
-        name: 'Braided USB-C cable 2m',
-        category: 'Charger',
-        price: 349,
-        stock: 5,
-        sales: 215,
-        featured: false,
-        image: '',
-        description: '100W PD nylon braided cable tested for 20,000 bends.',
-        boxContents: '2m USB-C cable, velcro tie',
-        specs: { brand: 'NIHAYA', model: 'C-100W', ram: '', storage: '', display: '', battery: '', color: 'Charcoal', warranty: '1 year' },
-      },
-    ],
-
-    customers: [
-      { id: 'CUS-1', name: 'Maria Santos', email: 'maria.s@email.com', phone: '0917 234 5678', address: 'Purok 3, Brgy. Lag-on, Daet, Camarines Norte', orders: 12, totalSpent: 18450, lastOrder: '#10482 \u00B7 Nov 10', status: 'Active', joined: 'Mar 2025' },
-      { id: 'CUS-2', name: 'John Dela Cruz', email: 'john.d@email.com', phone: '0918 551 0394', address: '18 Ayala Ave, Makati City, Metro Manila', orders: 8, totalSpent: 9980, lastOrder: '#10481 \u00B7 Nov 9', status: 'Active', joined: 'Apr 2025' },
-      { id: 'CUS-3', name: 'Ana Reyes', email: 'ana.r@email.com', phone: '0927 891 4412', address: '105 BGC High St, Taguig, Metro Manila', orders: 5, totalSpent: 6200, lastOrder: '#10480 \u00B7 Nov 9', status: 'Active', joined: 'May 2025' },
-      { id: 'CUS-4', name: 'Leo Perez', email: 'leo.p@email.com', phone: '0917 663 9021', address: '88 Ortigas Ave, Pasig City, Metro Manila', orders: 3, totalSpent: 2397, lastOrder: '#10479 \u00B7 Nov 8', status: 'Inactive', joined: 'Jun 2025' },
-      { id: 'CUS-5', name: 'Carlo Mendoza', email: 'carlo.m@email.com', phone: '0919 304 7718', address: '33 Shaw Blvd, Mandaluyong City', orders: 1, totalSpent: 1299, lastOrder: '#10475 \u00B7 Nov 5', status: 'New', joined: 'Nov 2025' },
-      { id: 'CUS-6', name: 'Bea Tolentino', email: 'bea.t@email.com', phone: '0915 772 6100', address: '12 Session Rd, Baguio City, Benguet', orders: 6, totalSpent: 7850, lastOrder: '#10478 \u00B7 Nov 8', status: 'Active', joined: 'Jul 2025' },
-      { id: 'CUS-7', name: 'Paolo Garcia', email: 'paolo.g@email.com', phone: '0917 119 8832', address: '204 IT Park, Cebu City, Cebu', orders: 2, totalSpent: 3150, lastOrder: '#10477 \u00B7 Nov 7', status: 'New', joined: 'Nov 2025' },
-      { id: 'CUS-8', name: 'Lia Fernandez', email: 'lia.f@email.com', phone: '0928 441 5520', address: '51 J.P. Laurel Ave, Davao City', orders: 9, totalSpent: 12640, lastOrder: '#10476 \u00B7 Nov 6', status: 'Active', joined: 'Feb 2025' },
-    ],
-
-    orders: [
-      { id: '10482', customerName: 'Maria S.', fullCustomer: 'Maria Santos', mobile: '0917 234 5678', email: 'maria.s@email.com', item: 'USB-C fast charger', qty: 1, subtotal: 1299, shippingFee: 75, total: 1374, date: 'Nov 10', deliveryMethod: 'Delivery', address: 'Purok 3, Brgy. Lag-on, Daet, Camarines Norte', notes: 'Please call before delivery.', paymentMethod: 'GCash', paymentStatus: 'Paid', status: 'Processing' },
-      { id: '10481', customerName: 'John D.', fullCustomer: 'John Dela Cruz', mobile: '0918 551 0394', email: 'john.d@email.com', item: 'Phone case', qty: 1, subtotal: 498, shippingFee: 75, total: 573, date: 'Nov 9', deliveryMethod: 'Delivery', address: '18 Ayala Ave, Makati City, Metro Manila', notes: 'Leave at lobby reception.', paymentMethod: 'Maya', paymentStatus: 'Paid', status: 'Shipped' },
-      { id: '10480', customerName: 'Ana R.', fullCustomer: 'Ana Reyes', mobile: '0927 891 4412', email: 'ana.r@email.com', item: 'Wireless earbuds', qty: 1, subtotal: 2150, shippingFee: 75, total: 2225, date: 'Nov 9', deliveryMethod: 'Delivery', address: '105 BGC High St, Taguig, Metro Manila', notes: 'Deliver during office hours.', paymentMethod: 'Credit Card', paymentStatus: 'Paid', status: 'Delivered' },
-      { id: '10479', customerName: 'Leo P.', fullCustomer: 'Leo Perez', mobile: '0917 663 9021', email: 'leo.p@email.com', item: 'Power bank 30,000 mAh', qty: 1, subtotal: 799, shippingFee: 75, total: 874, date: 'Nov 8', deliveryMethod: 'Delivery', address: '88 Ortigas Ave, Pasig City, Metro Manila', notes: 'Text upon arrival.', paymentMethod: 'GCash', paymentStatus: 'Pending', status: 'Pending' },
-      { id: '10478', customerName: 'Bea T.', fullCustomer: 'Bea Tolentino', mobile: '0915 772 6100', email: 'bea.t@email.com', item: 'USB-C fast charger', qty: 1, subtotal: 1299, shippingFee: 0, total: 1299, date: 'Nov 8', deliveryMethod: 'Pickup', address: '12 Session Rd, Baguio City, Benguet', notes: 'Store pickup requested.', paymentMethod: 'Credit Card', paymentStatus: 'Paid', status: 'Delivered' },
-      { id: '10477', customerName: 'Paolo G.', fullCustomer: 'Paolo Garcia', mobile: '0917 119 8832', email: 'paolo.g@email.com', item: 'Phone case', qty: 1, subtotal: 498, shippingFee: 75, total: 573, date: 'Nov 7', deliveryMethod: 'Delivery', address: '204 IT Park, Cebu City, Cebu', notes: 'Call 10 minutes before arrival.', paymentMethod: 'COD', paymentStatus: 'Pending', status: 'Pending' },
-      { id: '10476', customerName: 'Lia F.', fullCustomer: 'Lia Fernandez', mobile: '0928 441 5520', email: 'lia.f@email.com', item: 'Wireless earbuds', qty: 1, subtotal: 2150, shippingFee: 75, total: 2225, date: 'Nov 6', deliveryMethod: 'Delivery', address: '51 J.P. Laurel Ave, Davao City', notes: 'No special instructions.', paymentMethod: 'Maya', paymentStatus: 'Paid', status: 'Shipped' },
-      { id: '10475', customerName: 'Carlo M.', fullCustomer: 'Carlo Mendoza', mobile: '0919 304 7718', email: 'carlo.m@email.com', item: 'Power bank 30,000 mAh', qty: 1, subtotal: 799, shippingFee: 75, total: 874, date: 'Nov 5', deliveryMethod: 'Delivery', address: '33 Shaw Blvd, Mandaluyong City', notes: 'Deliver to guard house.', paymentMethod: 'GCash', paymentStatus: 'Paid', status: 'Delivered' },
-    ],
-
-    promotions: [
-      { id: 'PRM-1', name: 'Holiday Sale', subtitle: '20% off chargers', scope: 'applies to all chargers', code: 'HOLIDAY20', discount: '20% off', period: 'Nov 1 - Dec 31', status: 'Active' },
-      { id: 'PRM-2', name: 'Free Shipping', subtitle: 'over \u20B11,500', scope: 'nationwide', code: 'FREESHIP', discount: '\u20B11,500+', period: 'Nov 1 - Nov 30', status: 'Active' },
-      { id: 'PRM-3', name: 'Black Friday', subtitle: '30% off storewide', scope: 'all products', code: 'BLACKFRIDAY', discount: '30% off', period: 'Nov 27 - Nov 30', status: 'Scheduled' },
-      { id: 'PRM-4', name: 'Back to School', subtitle: '15% off laptops', scope: 'selected laptops', code: 'SCHOOL15', discount: '15% off', period: 'Jun 1 - Jul 15', status: 'Ended' },
-      { id: 'PRM-5', name: 'Midyear Sale', subtitle: '10% off accessories', scope: 'accessories', code: 'MIDYEAR10', discount: '10% off', period: 'Jun 1 - Jun 30', status: 'Ended' },
-    ],
-
-    banner: {
-      title: 'Holiday Sale',
-      subtitle: 'Up to 20% off chargers',
-      cta: 'Shop now',
-      active: true,
-      schedule: 'Nov 1 - Dec 31',
-      impressions: 18920,
-      clicks: 1284,
-      clickRate: '6.8%',
-    },
-
-    account: {
-      id: 'USR-ADMIN-1',
-      fullName: 'Racman',
-      role: 'Store admin',
-      roleCode: 'admin',
-      username: 'racman',
-      email: 'admin@example.com',
-      mobile: '+63 9XX XXX XXXX',
-      photo: '',
-    },
-
-    analytics: {
-      baseRevenue: 1277000,
-      baseOrders: 992,
-      baseCustomers: 1240,
-      baseNewCustomers: 84,
-      baseRepeatCustomers: 407,
-      baseProcessingOrders: 17,
-      baseDeliveredOrders: 840,
-      conversionRate: '3.4%',
-      revenueGrowthLabel: '+12% vs. previous 30 days',
-      visitors: { perDay: 256, perWeek: 1792, perMonth: 7680 },
-      weeklyOrders: [
-        { day: 'Mon', count: 20 },
-        { day: 'Tue', count: 34 },
-        { day: 'Wed', count: 54 },
-        { day: 'Thu', count: 65 },
-        { day: 'Fri', count: 45 },
-        { day: 'Sat', count: 20 },
-        { day: 'Sun', count: 25 },
-      ],
-    },
-  };
-
-  /** Deep-clones plain JSON objects so UI code cannot mutate stored data directly. */
-  function clone(value) {
-    return JSON.parse(JSON.stringify(value));
-  }
-
-  /** Reads the mock database from localStorage, falling back to SEED_DATA. */
-  function readDb() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return clone(SEED_DATA);
-      const parsed = JSON.parse(raw);
-      return Object.assign(clone(SEED_DATA), parsed);
-    } catch {
-      return clone(SEED_DATA);
-    }
-  }
-
-  /** Saves the updated mock database back into localStorage. */
-  function writeDb(db) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-    } catch {
-      // ignore storage quota issues in mock mode
-    }
-  }
-
-  /** Restores all mock tables (products, orders, customers, etc.) to defaults. */
-  function resetDb() {
-    const fresh = clone(SEED_DATA);
-    writeDb(fresh);
-    return fresh;
-  }
-
-  /** Simulates short network delay so loading states behave like a real API. */
-  function simulateLatency(result) {
-    const delay = window.NIHAYA?.config?.MOCK_DELAY_MS ?? 120;
-    return new Promise((resolve) => {
-      setTimeout(() => resolve(clone(result)), delay);
-    });
-  }
-
-  window.NIHAYA = window.NIHAYA || {};
-  window.NIHAYA.mockDb = {
-    read: readDb,
-    write: writeDb,
-    reset: resetDb,
-    simulateLatency,
-    clone,
-  };
-})();
-
-
-/* =========================================================
-   NIHAYA Admin - Centralized HTTP API Client
-   Supports GET, POST, PUT, PATCH, DELETE with timeout,
-   Bearer auth token injection, and standardized errors.
+   2. NIHAYA Admin - Centralized Secure HTTP API Client
+   Uses HttpOnly session cookies (`credentials: 'include'`) and
+   attaches per-session `X-CSRF-Token` on all mutating requests.
+   Never stores authentication tokens in localStorage/sessionStorage.
    ========================================================= */
 
 (function () {
@@ -396,13 +116,13 @@
   }
 
   /**
-   * Sends an HTTP request with JSON body, Bearer token, timeout, and error handling.
-   * Throws ApiError on non-2xx responses, timeouts, or network failures.
+   * Sends an HTTP request with HttpOnly cookie credentials, CSRF header, timeout, and safe error handling.
    */
   async function request(method, path, { body, query, headers = {}, skipAuth = false } = {}) {
     const controller = new AbortController();
     const timeoutMs = window.NIHAYA.config.API_TIMEOUT_MS || 15000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const upperMethod = String(method || 'GET').toUpperCase();
 
     const requestHeaders = Object.assign(
       { Accept: 'application/json' },
@@ -410,16 +130,18 @@
       headers
     );
 
-    if (!skipAuth && window.NIHAYA.auth) {
-      const token = window.NIHAYA.auth.getToken();
-      if (token) {
-        requestHeaders.Authorization = `Bearer ${token}`;
+    // Attach in-memory CSRF token on state-changing requests
+    if (!skipAuth && upperMethod !== 'GET' && upperMethod !== 'HEAD' && window.NIHAYA.auth) {
+      const csrf = window.NIHAYA.auth.getCsrfToken();
+      if (csrf) {
+        requestHeaders['X-CSRF-Token'] = csrf;
       }
     }
 
     try {
       const response = await fetch(buildUrl(path, query), {
-        method,
+        method: upperMethod,
+        credentials: 'include',
         headers: requestHeaders,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
@@ -447,7 +169,7 @@
         throw new ApiError('Request timed out. Please check your connection and try again.', 408);
       }
       throw new ApiError(
-        'Unable to reach the server. Check API_BASE_URL or your network connection.',
+        'Unable to reach the server. Please verify the NIHAYA backend server is running.',
         0,
         err
       );
@@ -470,128 +192,158 @@
 
 
 /* =========================================================
-   NIHAYA Admin - Authentication & Session Service
-   Backend-ready token & role handling. Never stores passwords.
+   3. NIHAYA Admin - Secure Server-Backed Auth & Session Service
+   - Session ID lives ONLY in an HttpOnly cookie managed by the server.
+   - Only non-sensitive user profile metadata and the per-session
+     CSRF token are held in memory (never written to localStorage).
+   - Backend enforces authentication, RBAC, rate limiting, and CSRF
+     on every protected API endpoint and admin HTML page.
    ========================================================= */
 
 (function () {
-  const SESSION_KEY = 'nihaya_admin_session_v1';
-
-  function getStorage(persistent) {
-    return persistent ? window.localStorage : window.sessionStorage;
+  // Purge any legacy client-side session/mock keys from older versions
+  try {
+    window.localStorage.removeItem('nihaya_admin_session_v1');
+    window.sessionStorage.removeItem('nihaya_admin_session_v1');
+    window.localStorage.removeItem('nihaya_local_admin_profile_v1');
+    window.localStorage.removeItem('nihaya_figma_admin_v6');
+  } catch {
+    // ignore storage errors
   }
 
-  function readSession() {
-    try {
-      const raw =
-        window.sessionStorage.getItem(SESSION_KEY) ||
-        window.localStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.token || !parsed.user) return null;
-      return parsed;
-    } catch {
-      return null;
-    }
-  }
+  let currentUser = null;
+  let csrfToken = null;
 
-  function saveSession(session, remember = true) {
-    clearSession();
-    try {
-      const target = getStorage(Boolean(remember));
-      target.setItem(
-        SESSION_KEY,
-        JSON.stringify({
-          token: session.token,
-          user: session.user,
-          issuedAt: new Date().toISOString(),
-        })
-      );
-    } catch {
-      // ignore storage errors
-    }
+  function sanitizeUser(user) {
+    if (!user || typeof user !== 'object' || Array.isArray(user)) return null;
+    const copy = Object.assign({}, user);
+    delete copy.password;
+    delete copy.password_hash;
+    return copy;
   }
 
   function clearSession() {
-    try {
-      window.sessionStorage.removeItem(SESSION_KEY);
-      window.localStorage.removeItem(SESSION_KEY);
-    } catch {
-      // ignore
-    }
-  }
-
-  function getToken() {
-    return readSession()?.token || null;
+    currentUser = null;
+    csrfToken = null;
   }
 
   function getUser() {
-    const session = readSession();
-    if (session?.user) return session.user;
-    if (window.NIHAYA.config.USE_MOCK_API) {
-      return window.NIHAYA.mockDb.read().account;
-    }
-    return null;
+    return currentUser;
+  }
+
+  function getCsrfToken() {
+    return csrfToken;
+  }
+
+  function setCsrfToken(token) {
+    csrfToken = typeof token === 'string' && token.trim() ? token.trim() : null;
+  }
+
+  function updateSessionUser(user) {
+    const clean = sanitizeUser(user);
+    if (!clean) return;
+    currentUser = Object.assign({}, currentUser || {}, clean);
   }
 
   function isAuthenticated() {
-    return Boolean(getToken());
+    return Boolean(currentUser && currentUser.id);
   }
 
   function hasRole(allowedRoles = []) {
     if (!allowedRoles.length) return true;
-    const user = getUser();
-    if (!user) return false;
-    const role = String(user.roleCode || user.role || '').toLowerCase();
+    if (!currentUser) return false;
+    const role = String(currentUser.roleCode || currentUser.role || '').toLowerCase();
     return allowedRoles.map((r) => String(r).toLowerCase()).includes(role);
   }
 
-  /** Guards admin pages: redirects to login.html when REQUIRE_AUTH is enabled and user is signed out. */
-  function requireAuth() {
-    const cfg = window.NIHAYA.config;
-    if (!cfg.REQUIRE_AUTH && cfg.USE_MOCK_API) {
-      return true;
-    }
-    if (!isAuthenticated()) {
-      const next = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.replace(`./login.html?next=${next}`);
-      return false;
-    }
-    return true;
+  function buildLoginRedirectUrl() {
+    const currentPath = window.location.pathname || '';
+    const fileName = currentPath.split('/').pop() || 'dashboard.html';
+    const isAdminPage =
+      fileName &&
+      !['index.html', 'login.html', 'forgot-password.html', 'forgot-username.html', 'reset-password.html'].includes(
+        fileName.toLowerCase()
+      );
+    if (!isAdminPage) return './login.html';
+    const next = encodeURIComponent(`./${fileName}${window.location.search || ''}`);
+    return `./login.html?next=${next}`;
   }
 
-  /** Authenticates the admin user and saves the returned session token (never stores passwords). */
-  async function login({ identifier, password, remember = true }) {
-    const cfg = window.NIHAYA.config;
-    if (cfg.USE_MOCK_API) {
-      const db = window.NIHAYA.mockDb.read();
-      const user = Object.assign({}, db.account);
-      // Mock token only; real backend must verify password and issue signed JWT/session
-      const session = {
-        token: 'mock-session-token-' + Date.now(),
-        user,
-      };
-      const result = await window.NIHAYA.mockDb.simulateLatency(session);
-      saveSession(result, remember);
-      return result;
-    }
-
-    const res = await window.NIHAYA.apiClient.post(
-      cfg.ENDPOINTS.AUTH.LOGIN,
-      { identifier, password },
-      { skipAuth: true }
-    );
-    const session = { token: res.token || res.accessToken, user: res.user };
-    saveSession(session, remember);
-    return session;
+  function redirectToLogin() {
+    clearSession();
+    window.location.replace(buildLoginRedirectUrl());
   }
 
+  /**
+   * Verifies the HttpOnly admin session cookie with the backend (GET /api/auth/me).
+   * Populates in-memory user profile and CSRF token on success.
+   */
+  async function verifySession() {
+    const cfg = window.NIHAYA.config;
+    try {
+      const res = await window.NIHAYA.apiClient.get(cfg.ENDPOINTS.AUTH.ME);
+      const user = sanitizeUser(res && typeof res === 'object' && res.user ? res.user : null);
+      if (!user || (!user.id && !user.email && !user.username)) {
+        clearSession();
+        return { authenticated: false, user: null };
+      }
+      currentUser = user;
+      setCsrfToken(res.csrfToken);
+      return { authenticated: true, user: currentUser };
+    } catch {
+      clearSession();
+      return { authenticated: false, user: null };
+    }
+  }
+
+  /**
+   * Authenticates an admin against POST /api/auth/login.
+   * Server sets the HttpOnly session cookie and returns { user, csrfToken }.
+   */
+  async function login({ identifier, password, remember = false }) {
+    if (window.location.protocol === 'file:') {
+      throw new window.NIHAYA.ApiError(
+        'Secure cookie login cannot run from file://. Open http://localhost:5000/admin/ in your browser.',
+        0
+      );
+    }
+    const cfg = window.NIHAYA.config;
+    let res;
+    try {
+      res = await window.NIHAYA.apiClient.post(
+        cfg.ENDPOINTS.AUTH.LOGIN,
+        { identifier, password, remember: Boolean(remember) },
+        { skipAuth: true }
+      );
+    } catch (err) {
+      if (err && err.status === 0) {
+        throw new window.NIHAYA.ApiError(
+          'Authentication server is unavailable. Start the NIHAYA backend server (node backend/server.js) to log in.',
+          0,
+          err
+        );
+      }
+      throw err;
+    }
+
+    const user = sanitizeUser(res && typeof res === 'object' ? res.user : null);
+    if (!user || !res.csrfToken) {
+      clearSession();
+      throw new window.NIHAYA.ApiError('Invalid authentication response from server.', 500, res);
+    }
+
+    currentUser = user;
+    setCsrfToken(res.csrfToken);
+    return { user: currentUser };
+  }
+
+  /** Logs the admin out on the server (revoking session & clearing HttpOnly cookie). */
   async function logout() {
     const cfg = window.NIHAYA.config;
     try {
-      if (!cfg.USE_MOCK_API && getToken()) {
-        await window.NIHAYA.apiClient.post(cfg.ENDPOINTS.AUTH.LOGOUT);
-      }
+      await window.NIHAYA.apiClient.post(cfg.ENDPOINTS.AUTH.LOGOUT);
+    } catch {
+      // Clear local state regardless of network failure
     } finally {
       clearSession();
     }
@@ -599,33 +351,16 @@
 
   async function requestPasswordReset(email) {
     const cfg = window.NIHAYA.config;
-    if (cfg.USE_MOCK_API) {
-      return window.NIHAYA.mockDb.simulateLatency({ ok: true });
-    }
-    return window.NIHAYA.apiClient.post(
-      cfg.ENDPOINTS.AUTH.FORGOT_PASSWORD,
-      { email },
-      { skipAuth: true }
-    );
+    return window.NIHAYA.apiClient.post(cfg.ENDPOINTS.AUTH.FORGOT_PASSWORD, { email }, { skipAuth: true });
   }
 
   async function requestUsernameReminder(email) {
     const cfg = window.NIHAYA.config;
-    if (cfg.USE_MOCK_API) {
-      return window.NIHAYA.mockDb.simulateLatency({ ok: true });
-    }
-    return window.NIHAYA.apiClient.post(
-      cfg.ENDPOINTS.AUTH.FORGOT_USERNAME,
-      { email },
-      { skipAuth: true }
-    );
+    return window.NIHAYA.apiClient.post(cfg.ENDPOINTS.AUTH.FORGOT_USERNAME, { email }, { skipAuth: true });
   }
 
   async function resetPassword({ token, newPassword }) {
     const cfg = window.NIHAYA.config;
-    if (cfg.USE_MOCK_API) {
-      return window.NIHAYA.mockDb.simulateLatency({ ok: true });
-    }
     return window.NIHAYA.apiClient.post(
       cfg.ENDPOINTS.AUTH.RESET_PASSWORD,
       { token, newPassword },
@@ -635,14 +370,15 @@
 
   window.NIHAYA = window.NIHAYA || {};
   window.NIHAYA.auth = {
-    getSession: readSession,
-    saveSession,
     clearSession,
-    getToken,
     getUser,
+    getCsrfToken,
+    setCsrfToken,
+    updateSessionUser,
     isAuthenticated,
     hasRole,
-    requireAuth,
+    redirectToLogin,
+    verifySession,
     login,
     logout,
     requestPasswordReset,
@@ -653,370 +389,170 @@
 
 
 /* =========================================================
-   NIHAYA Admin - Domain CRUD Services
-   Each service works with mockDb when USE_MOCK_API is true
-   and calls apiClient REST endpoints when USE_MOCK_API is false.
+   4. NIHAYA Admin - Domain REST API Services
+   All operations talk directly to the shared SQLite backend API.
    ========================================================= */
 
 (function () {
   const cfg = () => window.NIHAYA.config;
   const api = () => window.NIHAYA.apiClient;
-  const db = () => window.NIHAYA.mockDb;
 
-  /* -------------------------------------------------------
-     Dashboard Service
-     ------------------------------------------------------- */
   const dashboardService = {
     async getOverview() {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.DASHBOARD);
-      }
-      const data = db().read();
-      const orderRevenue = data.orders.reduce((sum, o) => sum + o.total, 0);
-      const totalRevenue = data.analytics.baseRevenue + orderRevenue;
-      const totalOrders = data.analytics.baseOrders + data.orders.length;
-
-      return db().simulateLatency({
-        account: data.account,
-        totalRevenue,
-        totalOrders,
-        avgOrder: Math.round(totalRevenue / Math.max(totalOrders, 1)),
-        conversionRate: data.analytics.conversionRate,
-        revenueGrowthLabel: data.analytics.revenueGrowthLabel,
-        visitors: data.analytics.visitors,
-        weeklyOrders: data.analytics.weeklyOrders,
-        recentOrders: data.orders.slice(0, 4),
-        bestSellers: [...data.products].sort((a, b) => b.sales - a.sales).slice(0, 4),
-        stockWatch: [...data.products].sort((a, b) => a.stock - b.stock).slice(0, 7),
-        alerts: {
-          lowStockCount: data.products.filter((p) => p.stock <= 9).length,
-          failedPaymentsCount: data.orders.filter((o) => o.status === 'Pending').length + 2,
-          pendingOrdersCount: data.orders.filter((o) => o.status === 'Pending').length,
-        },
-      });
+      return api().get(cfg().ENDPOINTS.DASHBOARD);
     },
   };
 
-  /* -------------------------------------------------------
-     Product Service (CRUD)
-     ------------------------------------------------------- */
   const productService = {
     async list(filters = {}) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.PRODUCTS, { query: filters });
-      }
-      const data = db().read();
-      return db().simulateLatency(data.products);
+      return api().get(cfg().ENDPOINTS.PRODUCTS, { query: filters });
     },
 
     async getById(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      const found = data.products.find((p) => p.id === id);
-      if (!found) throw new window.NIHAYA.ApiError('Product not found.', 404);
-      return db().simulateLatency(found);
+      return api().get(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`);
     },
 
     async create(payload) {
-      if (!cfg().USE_MOCK_API) {
-        return api().post(cfg().ENDPOINTS.PRODUCTS, payload);
-      }
-      const data = db().read();
-      const item = Object.assign(
-        {
-          id: 'PRD-' + (1001 + data.products.length + Math.floor(Math.random() * 40)),
-          sales: 0,
-          featured: false,
-          image: '',
-          description: '',
-          boxContents: '',
-          specs: {},
-        },
-        payload,
-        {
-          name: String(payload.name || '').trim(),
-          price: Number(payload.price) || 0,
-          stock: Math.max(0, Number(payload.stock) || 0),
-        }
-      );
-      data.products.unshift(item);
-      db().write(data);
-      return db().simulateLatency(item);
+      return api().post(cfg().ENDPOINTS.PRODUCTS, payload);
     },
 
     async update(id, updates) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`, updates);
-      }
-      const data = db().read();
-      const idx = data.products.findIndex((p) => p.id === id);
-      if (idx === -1) throw new window.NIHAYA.ApiError('Product not found.', 404);
-      data.products[idx] = Object.assign({}, data.products[idx], updates, {
-        price: updates.price !== undefined ? Number(updates.price) || 0 : data.products[idx].price,
-        stock:
-          updates.stock !== undefined
-            ? Math.max(0, Number(updates.stock) || 0)
-            : data.products[idx].stock,
+      return api().put(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`, updates);
+    },
+
+    async updateVisibility(id, { visibilityStatus, showOnWebsite }) {
+      return api().patch(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}/visibility`, {
+        visibilityStatus,
+        showOnWebsite,
       });
-      db().write(data);
-      return db().simulateLatency(data.products[idx]);
     },
 
     async remove(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().del(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      data.products = data.products.filter((p) => p.id !== id);
-      db().write(data);
-      return db().simulateLatency({ deleted: true, id });
+      return api().del(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`);
     },
   };
 
-  /* -------------------------------------------------------
-     Category Service (CRUD)
-     ------------------------------------------------------- */
   const categoryService = {
     async list() {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.CATEGORIES);
-      }
-      const data = db().read();
-      return db().simulateLatency(data.categories);
+      return api().get(cfg().ENDPOINTS.CATEGORIES);
     },
 
     async create(payload) {
-      if (!cfg().USE_MOCK_API) {
-        return api().post(cfg().ENDPOINTS.CATEGORIES, payload);
-      }
-      const data = db().read();
-      const cat = {
-        id: 'cat-' + Date.now(),
-        name: String(payload.name || '').trim(),
-        icon: payload.icon || 'package',
-        stockStatus: payload.stockStatus || 'In stock',
-        visibility: payload.visibility || 'Visible in shop',
-      };
-      data.categories.push(cat);
-      db().write(data);
-      return db().simulateLatency(cat);
+      return api().post(cfg().ENDPOINTS.CATEGORIES, payload);
     },
 
     async update(id, updates) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(`${cfg().ENDPOINTS.CATEGORIES}/${encodeURIComponent(id)}`, updates);
-      }
-      const data = db().read();
-      const cat = data.categories.find((c) => c.id === id);
-      if (!cat) throw new window.NIHAYA.ApiError('Category not found.', 404);
-      const oldName = cat.name;
-      Object.assign(cat, updates);
-      if (updates.name && updates.name !== oldName) {
-        data.products.forEach((p) => {
-          if (p.category === oldName) p.category = updates.name;
-        });
-      }
-      db().write(data);
-      return db().simulateLatency(cat);
+      return api().put(`${cfg().ENDPOINTS.CATEGORIES}/${encodeURIComponent(id)}`, updates);
     },
 
     async remove(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().del(`${cfg().ENDPOINTS.CATEGORIES}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      data.categories = data.categories.filter((c) => c.id !== id);
-      db().write(data);
-      return db().simulateLatency({ deleted: true, id });
+      return api().del(`${cfg().ENDPOINTS.CATEGORIES}/${encodeURIComponent(id)}`);
     },
   };
 
-  /* -------------------------------------------------------
-     Order Service (Read & Status Update)
-     ------------------------------------------------------- */
   const orderService = {
     async list(filters = {}) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.ORDERS, { query: filters });
-      }
-      const data = db().read();
-      return db().simulateLatency({
-        items: data.orders,
-        summary: {
-          totalOrders: data.analytics.baseOrders + data.orders.length,
-          processingCount:
-            data.analytics.baseProcessingOrders +
-            data.orders.filter((o) => o.status === 'Processing').length,
-          deliveredCount:
-            data.analytics.baseDeliveredOrders +
-            data.orders.filter((o) => o.status === 'Delivered').length,
-        },
-      });
+      return api().get(cfg().ENDPOINTS.ORDERS, { query: filters });
     },
 
     async getById(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      const order = data.orders.find((o) => o.id === id);
-      if (!order) throw new window.NIHAYA.ApiError('Order not found.', 404);
-      return db().simulateLatency(order);
+      return api().get(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}`);
     },
 
     async updateStatus(id, status) {
-      if (!cfg().USE_MOCK_API) {
-        return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, {
-          status,
-        });
-      }
-      const data = db().read();
-      const order = data.orders.find((o) => o.id === id);
-      if (!order) throw new window.NIHAYA.ApiError('Order not found.', 404);
-      order.status = status;
-      if (status === 'Delivered' && order.paymentStatus === 'Pending') {
-        order.paymentStatus = 'Paid';
-      }
-      db().write(data);
-      return db().simulateLatency(order);
+      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, { status });
+    },
+
+    async updatePaymentStatus(id, paymentStatus) {
+      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/payment-status`, {
+        paymentStatus,
+      });
     },
   };
 
-  /* -------------------------------------------------------
-     Customer Service (Read & Update)
-     ------------------------------------------------------- */
   const customerService = {
     async list(filters = {}) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.CUSTOMERS, { query: filters });
-      }
-      const data = db().read();
-      return db().simulateLatency({
-        items: data.customers,
-        summary: {
-          totalCustomers: data.analytics.baseCustomers + data.customers.length,
-          newThisMonth:
-            data.analytics.baseNewCustomers +
-            data.customers.filter((c) => c.status === 'New').length,
-          repeatCustomers:
-            data.analytics.baseRepeatCustomers +
-            data.customers.filter((c) => c.orders >= 2).length,
-        },
-      });
+      return api().get(cfg().ENDPOINTS.CUSTOMERS, { query: filters });
     },
 
     async getById(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(`${cfg().ENDPOINTS.CUSTOMERS}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      const customer = data.customers.find((c) => c.id === id);
-      if (!customer) throw new window.NIHAYA.ApiError('Customer not found.', 404);
-      const orders = data.orders.filter((o) => o.email === customer.email);
-      return db().simulateLatency({ customer, orders });
+      return api().get(`${cfg().ENDPOINTS.CUSTOMERS}/${encodeURIComponent(id)}`);
     },
   };
 
-  /* -------------------------------------------------------
-     Marketing Service (Promotions CRUD + Banner Update)
-     ------------------------------------------------------- */
+  const inquiryService = {
+    async list() {
+      return api().get(cfg().ENDPOINTS.INQUIRIES);
+    },
+
+    async updateStatus(id, status) {
+      return api().patch(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/status`, { status });
+    },
+
+    async remove(id) {
+      return api().del(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}`);
+    },
+  };
+
   const marketingService = {
     async getOverview() {
-      if (!cfg().USE_MOCK_API) {
-        const [promotions, banner] = await Promise.all([
-          api().get(cfg().ENDPOINTS.PROMOTIONS),
-          api().get(cfg().ENDPOINTS.BANNER),
-        ]);
-        return { promotions, banner };
-      }
-      const data = db().read();
-      return db().simulateLatency({ promotions: data.promotions, banner: data.banner });
+      const [promotions, banner] = await Promise.all([
+        api().get(cfg().ENDPOINTS.PROMOTIONS),
+        api().get(cfg().ENDPOINTS.BANNER),
+      ]);
+      return { promotions, banner };
     },
 
     async createPromotion(payload) {
-      if (!cfg().USE_MOCK_API) {
-        return api().post(cfg().ENDPOINTS.PROMOTIONS, payload);
-      }
-      const data = db().read();
-      const item = Object.assign({ id: 'PRM-' + Date.now() }, payload, {
-        code: String(payload.code || '').trim().toUpperCase(),
-      });
-      data.promotions.unshift(item);
-      db().write(data);
-      return db().simulateLatency(item);
+      return api().post(cfg().ENDPOINTS.PROMOTIONS, payload);
     },
 
     async updatePromotion(id, updates) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(`${cfg().ENDPOINTS.PROMOTIONS}/${encodeURIComponent(id)}`, updates);
-      }
-      const data = db().read();
-      const promo = data.promotions.find((p) => p.id === id);
-      if (!promo) throw new window.NIHAYA.ApiError('Promotion not found.', 404);
-      Object.assign(promo, updates);
-      if (promo.code) promo.code = promo.code.toUpperCase();
-      db().write(data);
-      return db().simulateLatency(promo);
+      return api().put(`${cfg().ENDPOINTS.PROMOTIONS}/${encodeURIComponent(id)}`, updates);
     },
 
     async deletePromotion(id) {
-      if (!cfg().USE_MOCK_API) {
-        return api().del(`${cfg().ENDPOINTS.PROMOTIONS}/${encodeURIComponent(id)}`);
-      }
-      const data = db().read();
-      data.promotions = data.promotions.filter((p) => p.id !== id);
-      db().write(data);
-      return db().simulateLatency({ deleted: true, id });
+      return api().del(`${cfg().ENDPOINTS.PROMOTIONS}/${encodeURIComponent(id)}`);
     },
 
     async updateBanner(updates) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(cfg().ENDPOINTS.BANNER, updates);
-      }
-      const data = db().read();
-      Object.assign(data.banner, updates);
-      db().write(data);
-      return db().simulateLatency(data.banner);
+      return api().put(cfg().ENDPOINTS.BANNER, updates);
     },
   };
 
-  /* -------------------------------------------------------
-     Account Service (Profile & Password)
-     ------------------------------------------------------- */
   const accountService = {
     async getProfile() {
-      if (!cfg().USE_MOCK_API) {
-        return api().get(cfg().ENDPOINTS.ACCOUNT_PROFILE);
+      const res = await api().get(cfg().ENDPOINTS.ACCOUNT_PROFILE);
+      const profile = res && typeof res === 'object' && res.user ? res.user : res;
+      if (profile && typeof profile === 'object') {
+        window.NIHAYA.auth.updateSessionUser(profile);
       }
-      return db().simulateLatency(db().read().account);
+      return profile;
     },
 
     async updateProfile(updates) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(cfg().ENDPOINTS.ACCOUNT_PROFILE, updates);
+      const res = await api().put(cfg().ENDPOINTS.ACCOUNT_PROFILE, updates);
+      const profile = res && typeof res === 'object' && res.user ? res.user : res;
+      if (profile && typeof profile === 'object') {
+        window.NIHAYA.auth.updateSessionUser(profile);
       }
-      const data = db().read();
-      Object.assign(data.account, updates);
-      db().write(data);
-      return db().simulateLatency(data.account);
+      return profile;
     },
 
     async changePassword({ currentPassword, newPassword }) {
-      if (!cfg().USE_MOCK_API) {
-        return api().put(cfg().ENDPOINTS.ACCOUNT_PASSWORD, { currentPassword, newPassword });
+      const res = await api().put(cfg().ENDPOINTS.ACCOUNT_PASSWORD, { currentPassword, newPassword });
+      if (res && res.csrfToken) {
+        window.NIHAYA.auth.setCsrfToken(res.csrfToken);
       }
-      // Never store passwords in localStorage; backend handles hashing & verification
-      return db().simulateLatency({ updated: true });
+      return res;
     },
 
-    async resetDemoData() {
-      if (!cfg().USE_MOCK_API) {
-        throw new window.NIHAYA.ApiError('Demo reset is disabled in production API mode.', 400);
-      }
-      db().reset();
-      return db().simulateLatency({ reset: true });
+    async getPaymentSettings() {
+      return api().get(cfg().ENDPOINTS.PAYMENT_SETTINGS);
+    },
+
+    async updatePaymentSettings(updates) {
+      return api().put(cfg().ENDPOINTS.PAYMENT_SETTINGS, updates);
     },
   };
 
@@ -1027,6 +563,7 @@
     categories: categoryService,
     orders: orderService,
     customers: customerService,
+    inquiries: inquiryService,
     marketing: marketingService,
     account: accountService,
   };
@@ -1104,8 +641,19 @@
   function validateProfile(data) {
     const errors = {};
     if (isBlank(data.fullName)) errors.fullName = 'Full name is required.';
+    else if (String(data.fullName).trim().length < 2) errors.fullName = 'Full name must be at least 2 characters.';
     if (isBlank(data.username)) errors.username = 'Username is required.';
+    else if (String(data.username).trim().length < 3) errors.username = 'Username must be at least 3 characters.';
     if (!isValidEmail(data.email)) errors.email = 'Please enter a valid email address.';
+    return { valid: Object.keys(errors).length === 0, errors };
+  }
+
+  function validatePaymentSettings(data) {
+    const errors = {};
+    if (isBlank(data.accountName)) errors.accountName = 'Account / merchant name is required.';
+    else if (String(data.accountName).trim().length < 2) {
+      errors.accountName = 'Account name must be at least 2 characters.';
+    }
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
@@ -1113,7 +661,7 @@
     const errors = {};
     if (isBlank(data.currentPassword)) errors.currentPassword = 'Current password is required.';
     const np = String(data.newPassword || '');
-    if (np.length < 8) errors.newPassword = 'New password must be at least 8 characters.';
+    if (np.length < 10) errors.newPassword = 'New password must be at least 10 characters.';
     if (np !== String(data.confirmPassword || '')) {
       errors.confirmPassword = 'Passwords do not match.';
     }
@@ -1130,7 +678,7 @@
   function validateResetPassword(data) {
     const errors = {};
     const np = String(data.newPassword || '');
-    if (np.length < 8) errors.newPassword = 'Password must be at least 8 characters.';
+    if (np.length < 10) errors.newPassword = 'Password must be at least 10 characters.';
     if (np !== String(data.confirmPassword || '')) {
       errors.confirmPassword = 'Passwords do not match.';
     }
@@ -1167,6 +715,7 @@
     validatePromotion,
     validateBanner,
     validateProfile,
+    validatePaymentSettings,
     validatePasswordChange,
     validateLogin,
     validateResetPassword,
@@ -1211,20 +760,61 @@
     return 'In stock';
   }
 
+  /** Formats an ISO timestamp into a readable local date and time string. */
+  function formatDateTime(iso) {
+    if (!iso) return 'Not yet verified';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('en-PH', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  }
+
+  /** Resolves uploaded `/uploads/...` URLs against the shared backend origin. */
+  function mediaUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('data:') || /^https?:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith('/')) {
+      return `${window.NIHAYA.config.API_ORIGIN}${trimmed}`;
+    }
+    return trimmed;
+  }
+
+  /** Renders a color-coded status badge for order, payment, visibility, stock, customer, or promo statuses. */
   function statusPill(status) {
     const map = {
+      // Order statuses
+      Pending: 'pill-amber',
+      Processing: 'pill-blue',
+      Shipped: 'pill-purple',
+      Delivered: 'pill-green',
+      Cancelled: 'pill-red',
+      // Payment statuses
+      'Payment Pending': 'pill-amber',
+      Paid: 'pill-green',
+      // Product visibility statuses
+      Published: 'pill-green',
+      Hidden: 'pill-gray',
+      'Out of Stock': 'pill-red',
+      // Stock, customer & promo statuses
       'In stock': 'pill-green',
       'Low stock': 'pill-red',
       'Out of stock': 'pill-gray',
       Active: 'pill-green',
       New: 'pill-mid',
       Inactive: 'pill-gray',
-      Processing: 'pill-mid',
-      Shipped: 'pill-mid',
-      Delivered: 'pill-green',
-      Pending: 'pill-green',
       Scheduled: 'pill-mid',
       Ended: 'pill-gray',
+      // Inquiry statuses
+      Unread: 'pill-amber',
+      Read: 'pill-blue',
+      Resolved: 'pill-green',
     };
     const cls = map[status] || 'pill-gray';
     return `<span class="status-pill ${cls}">${esc(status)}</span>`;
@@ -1352,26 +942,54 @@
   }
 
   document.addEventListener('click', (e) => {
-    if (e.target.closest('[data-modal-close]')) closeModal();
-    if (e.target.closest('[data-confirm-close]')) closeConfirm();
+    const confirmRoot = document.getElementById('confirm-root');
+    const isConfirmOpen = confirmRoot && !confirmRoot.classList.contains('hidden');
+
     if (e.target.closest('#confirm-ok-btn')) {
+      e.stopPropagation();
       const cb = confirmCb;
       closeConfirm();
       if (typeof cb === 'function') cb();
+      return;
+    }
+
+    if (e.target.closest('[data-confirm-close]')) {
+      e.stopPropagation();
+      closeConfirm();
+      return;
+    }
+
+    // Never close the underlying modal while a confirmation dialog is open above it
+    if (isConfirmOpen) return;
+
+    const modalCloseTarget = e.target.closest('[data-modal-close]');
+    if (modalCloseTarget) {
+      if (
+        modalCloseTarget.classList.contains('modal-backdrop') &&
+        e.target !== modalCloseTarget
+      ) {
+        return;
+      }
+      closeModal();
     }
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeModal();
+    if (e.key !== 'Escape') return;
+    const confirmRoot = document.getElementById('confirm-root');
+    if (confirmRoot && !confirmRoot.classList.contains('hidden')) {
       closeConfirm();
+      return;
     }
+    closeModal();
   });
 
   window.NIHAYA = window.NIHAYA || {};
   window.NIHAYA.ui = {
     esc,
+    mediaUrl,
     formatPeso,
+    formatDateTime,
     getStockLabel,
     statusPill,
     categoryIcon,
@@ -1403,13 +1021,14 @@
     try {
       const data = await dashboard.getOverview();
       const maxBar = Math.max(...data.weeklyOrders.map((w) => w.count), 1);
+      const adminName = data.account?.fullName || window.NIHAYA.auth.getUser()?.fullName || 'Admin';
 
       root.innerHTML = `
         <div class="page-stack">
           <section class="hero-banner">
             <div>
               <h1>Overview</h1>
-              <p>Welcome back, ${UI.esc(data.account.fullName)}. Here is how Nihaya is doing over the last 30 days.</p>
+              <p>Welcome back, ${UI.esc(adminName)}. Here is how Nihaya is doing over the last 30 days.</p>
             </div>
           </section>
 
@@ -1492,9 +1111,9 @@
                     : data.recentOrders
                         .map(
                           (o) => `
-                          <div class="row-between clickable-row" data-dash-order="${UI.esc(o.id)}">
-                            <span style="font-size:13.5px;font-weight:500">#${UI.esc(o.id)} &middot; ${UI.esc(o.customerName)}</span>
-                            <div style="display:flex;align-items:center;gap:14px">
+                          <div class="row-between clickable-row dash-order-row" data-dash-order="${UI.esc(o.id)}">
+                            <span class="dash-order-label" style="font-size:13.5px;font-weight:500">#${UI.esc(o.id)} &middot; ${UI.esc(o.customerName)}</span>
+                            <div class="dash-order-meta">
                               <span class="price-green" style="font-size:13.5px">${UI.formatPeso(o.total)}</span>
                               ${UI.statusPill(o.status)}
                             </div>
@@ -1518,9 +1137,9 @@
                   </span>
                 </a>
                 <a href="./orders.html" class="row-between clickable-row">
-                  <span style="font-size:13.5px;color:var(--ink-dark)">Failed payments</span>
+                  <span style="font-size:13.5px;color:var(--ink-dark)">Pending payments</span>
                   <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--danger)">
-                    <span class="dot" style="background:var(--danger)"></span>${data.alerts.failedPaymentsCount}
+                    <span class="dot" style="background:var(--danger)"></span>${data.alerts.pendingPaymentsCount ?? data.alerts.failedPaymentsCount}
                   </span>
                 </a>
                 <a href="./orders.html" class="row-between clickable-row">
@@ -1664,9 +1283,14 @@
               return `
                 <div class="card cat-card">
                   <div class="cat-preview" data-open-cat="${UI.esc(cat.name)}">
-                    <div class="cat-icon-art">
-                      <i data-lucide="${UI.esc(UI.categoryIcon(cat.icon || cat.name))}"></i>
-                    </div>
+                    ${
+                      cat.image
+                        ? `<img class="cat-preview-img" src="${UI.esc(UI.mediaUrl(cat.image))}" alt="${UI.esc(cat.name)}" />`
+                        : `<button type="button" class="cat-photo-empty" data-edit-cat="${UI.esc(cat.id)}">
+                             <i data-lucide="image-plus"></i>
+                             <span>Add picture</span>
+                           </button>`
+                    }
                     <div class="cat-preview-tools">
                       <button type="button" class="cat-tool-btn" data-edit-cat="${UI.esc(cat.id)}" title="Edit category"><i data-lucide="pencil"></i></button>
                       <button type="button" class="cat-tool-btn danger" data-del-cat="${UI.esc(cat.id)}" title="Delete category"><i data-lucide="trash-2"></i></button>
@@ -1720,7 +1344,7 @@
 
     root.querySelectorAll('[data-open-cat]').forEach((el) => {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('.cat-preview-tools')) return;
+        if (e.target.closest('.cat-preview-tools') || e.target.closest('.cat-photo-empty')) return;
         window.location.href = './products.html?view=all&category=' + encodeURIComponent(el.dataset.openCat);
       });
     });
@@ -1758,7 +1382,7 @@
     UI.refreshIcons();
   }
 
-  /** Opens the Figma Manage Category / New Category overlay (199:998 & 199:1043). */
+  /** Opens the Figma Manage Category / New Category overlay with custom category picture upload. */
   function openCategoryModal(catId, root) {
     const UI = window.NIHAYA.ui;
     const V = window.NIHAYA.validators;
@@ -1766,6 +1390,25 @@
     const existing = catId ? uiState.cachedCategories.find((c) => c.id === catId) : null;
     const stockStatus = existing?.stockStatus || 'In stock';
     const visibility = existing?.visibility || 'Visible in shop';
+    let categoryImage = existing?.image || '';
+
+    function readCategoryImage(file) {
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        UI.toast('Please choose a valid PNG or JPG image file.', 'error');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.toast('Image must be 5 MB or smaller.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        categoryImage = String(reader.result);
+        renderCatImageBox();
+      };
+      reader.readAsDataURL(file);
+    }
 
     UI.openModal({
       title: existing ? 'Manage Category' : 'New Category',
@@ -1778,6 +1421,11 @@
               ? 'Edit the category details or remove it from your shop.'
               : 'Add a category to organise your products.'
           }</p>
+
+          <div class="figma-order-status-field">
+            <label class="figma-order-status-label">CATEGORY PICTURE</label>
+            <div id="cat-upload-box" class="cat-upload-box"></div>
+          </div>
 
           <div class="figma-order-status-field">
             <label class="figma-order-status-label" for="cat-name-input">CATEGORY NAME</label>
@@ -1823,6 +1471,53 @@
       `,
     });
 
+    function renderCatImageBox() {
+      const box = document.getElementById('cat-upload-box');
+      if (!box) return;
+      box.innerHTML = categoryImage
+        ? `
+          <img class="cat-upload-preview" src="${UI.esc(UI.mediaUrl(categoryImage))}" alt="Category preview" />
+          <div class="upload-preview-actions">
+            <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
+              Change Picture
+              <input id="cat-img-input" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button type="button" id="cat-img-remove" class="btn-outline" style="height:32px;padding:0 14px;font-size:12.5px">Remove</button>
+          </div>
+        `
+        : `
+          <i data-lucide="image-plus" style="width:24px;height:24px;color:var(--primary)"></i>
+          <div style="font-size:12.5px;color:var(--ink-muted)">Drag &amp; drop a category picture here, or</div>
+          <label class="btn-solid" style="height:34px;padding:0 18px;font-size:12.5px;cursor:pointer">
+            Upload Picture
+            <input id="cat-img-input" type="file" accept="image/*" class="hidden" />
+          </label>
+        `;
+
+      document.getElementById('cat-img-input')?.addEventListener('change', (e) => {
+        readCategoryImage(e.target.files?.[0]);
+      });
+      document.getElementById('cat-img-remove')?.addEventListener('click', () => {
+        categoryImage = '';
+        renderCatImageBox();
+      });
+      UI.refreshIcons();
+    }
+
+    const uploadBox = document.getElementById('cat-upload-box');
+    uploadBox?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadBox.classList.add('drag-over');
+    });
+    uploadBox?.addEventListener('dragleave', () => uploadBox.classList.remove('drag-over'));
+    uploadBox?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadBox.classList.remove('drag-over');
+      readCategoryImage(e.dataTransfer?.files?.[0]);
+    });
+
+    renderCatImageBox();
+
     document.getElementById('cat-delete-btn')?.addEventListener('click', () => {
       UI.confirmDialog({
         title: `Delete "${existing.name}"?`,
@@ -1848,9 +1543,9 @@
       const fd = new FormData(form);
       const payload = {
         name: String(fd.get('name') || '').trim(),
+        image: categoryImage,
         stockStatus: fd.get('stockStatus'),
         visibility: fd.get('visibility'),
-        icon: existing?.icon || UI.categoryIcon(String(fd.get('name') || '').trim()),
       };
 
       const check = V.validateCategory(payload);
@@ -1904,13 +1599,18 @@
 
     const q = uiState.prodSearch.trim().toLowerCase();
     const lowCount = uiState.cachedProducts.filter((p) => p.stock > 0 && p.stock <= 9).length;
-    const outCount = uiState.cachedProducts.filter((p) => p.stock === 0).length;
+    const publishedCount = uiState.cachedProducts.filter((p) => (p.visibilityStatus || 'Published') === 'Published').length;
+    const hiddenCount = uiState.cachedProducts.filter((p) => p.visibilityStatus === 'Hidden').length;
 
     const filtered = uiState.cachedProducts
       .filter((p) => {
         const st = UI.getStockLabel(p.stock);
+        const vis = p.visibilityStatus || (p.showOnWebsite === false ? 'Hidden' : p.stock <= 0 ? 'Out of Stock' : 'Published');
         const matchQ = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-        const matchF = uiState.prodFilter === 'All' || st === uiState.prodFilter;
+        const matchF =
+          uiState.prodFilter === 'All' ||
+          vis === uiState.prodFilter ||
+          st === uiState.prodFilter;
         const matchCat = uiState.prodCategory === 'All' || p.category === uiState.prodCategory;
         return matchQ && matchF && matchCat;
       })
@@ -1927,7 +1627,7 @@
         <section class="hero-banner">
           <div>
             <h1>All products</h1>
-            <p>${uiState.cachedProducts.length} products across ${uiState.cachedCategories.length} categories &middot; ${lowCount} low on stock${uiState.prodCategory !== 'All' ? ` &middot; Filtered: ${UI.esc(uiState.prodCategory)}` : ''}</p>
+            <p>${uiState.cachedProducts.length} products across ${uiState.cachedCategories.length} categories &middot; ${publishedCount} published &middot; ${hiddenCount} hidden${uiState.prodCategory !== 'All' ? ` &middot; Filtered: ${UI.esc(uiState.prodCategory)}` : ''}</p>
           </div>
           <div class="hero-controls">
             <div class="hero-search">
@@ -1940,8 +1640,8 @@
 
         <section class="grid-3">
           <div class="card kpi-card"><span class="chip">Total products</span><p class="kpi-value">${uiState.cachedProducts.length}</p></div>
-          <div class="card kpi-card"><span class="chip">Low stock</span><p class="kpi-value">${lowCount}</p></div>
-          <div class="card kpi-card"><span class="chip">Out of stock</span><p class="kpi-value">${outCount}</p></div>
+          <div class="card kpi-card"><span class="chip">Published on shop</span><p class="kpi-value">${publishedCount}</p></div>
+          <div class="card kpi-card"><span class="chip">Hidden / Low stock</span><p class="kpi-value">${hiddenCount} / ${lowCount}</p></div>
         </section>
 
         <section class="card">
@@ -1955,7 +1655,7 @@
               }
             </div>
             <div class="filter-pills">
-              ${['All', 'In stock', 'Low stock', 'Out of stock']
+              ${['All', 'Published', 'Hidden', 'Out of Stock', 'Low stock']
                 .map((tab) => `<button type="button" class="filter-pill ${uiState.prodFilter === tab ? 'active' : ''}" data-pf="${tab}">${tab}</button>`)
                 .join('')}
             </div>
@@ -1969,7 +1669,7 @@
                   <th>CATEGORY</th>
                   <th class="sortable" data-psort="price">PRICE</th>
                   <th class="sortable" data-psort="stock">STOCK</th>
-                  <th>STATUS</th>
+                  <th>VISIBILITY</th>
                   <th class="text-right">ACTION</th>
                 </tr>
               </thead>
@@ -1979,20 +1679,32 @@
                     ? `<tr><td colspan="6">${UI.emptyStateHTML('No matching products', 'Try clearing filters or add a new product.')}</td></tr>`
                     : filtered
                         .map((p) => {
-                          const st = UI.getStockLabel(p.stock);
+                          const vis = p.visibilityStatus || (p.showOnWebsite === false ? 'Hidden' : p.stock <= 0 ? 'Out of Stock' : 'Published');
+                          const visClass =
+                            vis === 'Published'
+                              ? 'vis-published'
+                              : vis === 'Out of Stock'
+                              ? 'vis-out'
+                              : 'vis-hidden';
                           const initial = (p.name[0] || 'P').toUpperCase();
                           return `
                             <tr>
                               <td>
                                 <div class="name-cell">
-                                  <span class="initial-badge">${p.image ? `<img src="${UI.esc(p.image)}" alt="" />` : initial}</span>
+                                  <span class="initial-badge">${p.image ? `<img src="${UI.esc(UI.mediaUrl(p.image))}" alt="" />` : initial}</span>
                                   <span>${UI.esc(p.name)}</span>
                                 </div>
                               </td>
                               <td style="color:var(--ink-muted)">${UI.esc(p.category)}</td>
                               <td class="price-green">${UI.formatPeso(p.price)}</td>
                               <td style="color:var(--primary);font-weight:600">${p.stock}</td>
-                              <td>${UI.statusPill(st)}</td>
+                              <td>
+                                <select class="visibility-select ${visClass}" data-vis-id="${UI.esc(p.id)}" aria-label="Visibility for ${UI.esc(p.name)}">
+                                  ${['Published', 'Hidden', 'Out of Stock']
+                                    .map((opt) => `<option value="${opt}" ${vis === opt ? 'selected' : ''}>${opt}</option>`)
+                                    .join('')}
+                                </select>
+                              </td>
                               <td class="text-right">
                                 <a href="./add-product.html?id=${encodeURIComponent(p.id)}" class="btn-outline-sm">Edit</a>
                               </td>
@@ -2042,6 +1754,26 @@
       })
     );
 
+    // Inline product visibility status update (Published / Hidden / Out of Stock)
+    root.querySelectorAll('[data-vis-id]').forEach((select) => {
+      select.addEventListener('change', async (e) => {
+        const id = select.dataset.visId;
+        const visibilityStatus = e.target.value;
+        const showOnWebsite = visibilityStatus !== 'Hidden';
+        select.disabled = true;
+        try {
+          const updated = await products.updateVisibility(id, { visibilityStatus, showOnWebsite });
+          const idx = uiState.cachedProducts.findIndex((item) => item.id === id);
+          if (idx !== -1) uiState.cachedProducts[idx] = updated;
+          UI.toast(`Visibility updated to "${updated.visibilityStatus}".`);
+          renderProductsAll(root, true);
+        } catch (err) {
+          UI.toast(err.message || 'Failed to update product visibility.', 'error');
+          renderProductsAll(root);
+        }
+      });
+    });
+
     UI.refreshIcons();
   }
 
@@ -2069,9 +1801,29 @@
     }
 
     let mainImage = editing?.image || '';
-    let featured = editing ? Boolean(editing.featured) : true;
+    const existingGallery = Array.isArray(editing?.gallery) ? editing.gallery : [];
+    const galleryImages = [existingGallery[0] || '', existingGallery[1] || '', existingGallery[2] || ''];
+    let featured = editing ? Boolean(editing.featured) : false;
+    let visibilityStatus = editing?.visibilityStatus || (editing?.showOnWebsite === false ? 'Hidden' : 'Published');
+    let showOnWebsite = editing ? Boolean(editing.showOnWebsite) && visibilityStatus !== 'Hidden' : true;
     const selectedCategory = editing?.category || catList[0]?.name || 'Cellphone';
     const sp = editing?.specs || {};
+
+    /** Validates and reads an image file (PNG/JPG/WebP up to 5 MB) as a data URL. */
+    function readImageFile(file, onLoaded) {
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        UI.toast('Please choose a valid PNG or JPG image file.', 'error');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.toast('Image must be 5 MB or smaller.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => onLoaded(String(reader.result));
+      reader.readAsDataURL(file);
+    }
 
     root.innerHTML = `
       <div class="page-stack">
@@ -2090,30 +1842,14 @@
             <div class="page-stack" style="gap:16px">
               <div>
                 <label class="field-label">Product Picture *</label>
-                <div class="upload-dropzone" id="ap-dropzone">
-                  ${
-                    mainImage
-                      ? `<img src="${UI.esc(mainImage)}" alt="Preview" style="max-height:130px;border-radius:12px;object-fit:contain" />`
-                      : `<i data-lucide="upload" style="width:28px;height:28px;color:var(--primary)"></i>
-                         <div style="font-weight:500;color:var(--primary)">Drag & drop an image here</div>
-                         <div style="font-size:12px;color:var(--ink-subtle)">or</div>`
-                  }
-                  <label class="btn-solid" style="height:36px;padding:0 20px;font-size:13px;cursor:pointer">
-                    Browse Files
-                    <input id="ap-img-input" type="file" accept="image/*" class="hidden" />
-                  </label>
-                </div>
+                <div class="upload-dropzone" id="ap-dropzone"></div>
               </div>
 
               <div>
                 <label class="field-label">Gallery (Optional)</label>
-                <div class="gallery-slots">
-                  <div class="gallery-slot"><i data-lucide="plus"></i></div>
-                  <div class="gallery-slot"><i data-lucide="plus"></i></div>
-                  <div class="gallery-slot"><i data-lucide="plus"></i></div>
-                </div>
+                <div class="gallery-slots" id="ap-gallery-slots"></div>
                 <p style="margin:8px 0 0;font-size:11.5px;color:var(--ink-subtle);line-height:1.4">
-                  PNG or JPG, up to 5 MB. Square images look best on product cards.
+                  PNG or JPG, up to 5 MB. Click or drop onto any slot to add gallery photos.
                 </p>
               </div>
 
@@ -2153,7 +1889,28 @@
                 </div>
               </div>
 
-              <div class="row-between" style="padding:4px 0">
+              <div class="visibility-panel">
+                <div class="row-between" style="gap:12px">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:600;color:var(--primary)">Show on Customer Website</div>
+                    <div id="ap-visibility-hint" style="font-size:12px;color:var(--ink-subtle);margin-top:2px"></div>
+                  </div>
+                  <button type="button" id="ap-show-website-toggle" class="toggle-switch ${showOnWebsite ? 'on' : ''}" aria-label="Show on Customer Website">
+                    <span class="toggle-knob"></span>
+                  </button>
+                </div>
+
+                <div style="margin-top:12px">
+                  <label class="field-label" for="ap-visibility-status">Visibility Status</label>
+                  <select id="ap-visibility-status" name="visibilityStatus" class="figma-select">
+                    ${['Published', 'Hidden', 'Out of Stock']
+                      .map((opt) => `<option value="${opt}" ${visibilityStatus === opt ? 'selected' : ''}>${opt}</option>`)
+                      .join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div class="row-between" style="padding:4px 0;flex-wrap:wrap;gap:8px">
                 <span style="font-size:13px;color:var(--ink-muted)">Feature on homepage</span>
                 <div style="display:flex;align-items:center;gap:10px">
                   <button type="button" id="ap-featured-toggle" class="toggle-switch ${featured ? 'on' : ''}">
@@ -2164,12 +1921,12 @@
               </div>
 
               <div style="border-top:1px solid #e6f0ea;padding-top:14px">
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
                   <strong style="font-size:15px;color:var(--primary)">Specifications</strong>
                   <span id="ap-spec-chip" class="chip" style="font-size:11.5px;padding:3px 10px">${UI.esc(selectedCategory)}</span>
                 </div>
 
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div class="form-grid-2">
                   <div><label class="field-label">Brand</label><input name="brand" class="figma-input" value="${UI.esc(sp.brand || '')}" placeholder="e.g. Samsung" /></div>
                   <div><label class="field-label">Model</label><input name="model" class="figma-input" value="${UI.esc(sp.model || '')}" placeholder="e.g. Galaxy S24" /></div>
                   <div><label class="field-label">RAM</label><input name="ram" class="figma-input" value="${UI.esc(sp.ram || '')}" placeholder="e.g. 8 GB" /></div>
@@ -2204,17 +1961,169 @@
       e.currentTarget.classList.toggle('on', featured);
     });
 
-    root.querySelector('#ap-img-input').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        mainImage = String(reader.result);
-        const dz = document.getElementById('ap-dropzone');
-        dz.innerHTML = `<img src="${UI.esc(mainImage)}" alt="Preview" style="max-height:130px;border-radius:12px;object-fit:contain" />`;
-      };
-      reader.readAsDataURL(file);
+    const showToggleBtn = root.querySelector('#ap-show-website-toggle');
+    const visSelectEl = root.querySelector('#ap-visibility-status');
+    const visHintEl = root.querySelector('#ap-visibility-hint');
+
+    function syncVisibilityUi() {
+      if (showToggleBtn) showToggleBtn.classList.toggle('on', showOnWebsite);
+      if (visSelectEl) visSelectEl.value = visibilityStatus;
+      if (visHintEl) {
+        if (visibilityStatus === 'Hidden') {
+          visHintEl.textContent = 'Hidden — saved in admin inventory only, not visible on customer website.';
+        } else if (visibilityStatus === 'Out of Stock') {
+          visHintEl.textContent = 'Out of Stock — visible on customer website as unavailable for purchase.';
+        } else {
+          visHintEl.textContent = 'Published — visible and available to customers on the storefront.';
+        }
+      }
+    }
+
+    showToggleBtn?.addEventListener('click', () => {
+      showOnWebsite = !showOnWebsite;
+      const currentStock = Number(root.querySelector('input[name="stock"]')?.value ?? 1);
+      if (!showOnWebsite) {
+        visibilityStatus = 'Hidden';
+      } else {
+        visibilityStatus = currentStock <= 0 ? 'Out of Stock' : 'Published';
+      }
+      syncVisibilityUi();
     });
+
+    visSelectEl?.addEventListener('change', (e) => {
+      visibilityStatus = e.target.value;
+      showOnWebsite = visibilityStatus !== 'Hidden';
+      syncVisibilityUi();
+    });
+
+    syncVisibilityUi();
+
+    /** Renders the main product picture dropzone with upload, drag-and-drop, replace, and remove controls. */
+    function renderMainDropzone() {
+      const dz = document.getElementById('ap-dropzone');
+      if (!dz) return;
+      dz.innerHTML = mainImage
+        ? `
+          <img src="${UI.esc(UI.mediaUrl(mainImage))}" alt="Product preview" style="max-width:100%;max-height:130px;border-radius:12px;object-fit:contain" />
+          <div class="upload-preview-actions">
+            <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
+              Replace
+              <input id="ap-img-input" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button type="button" id="ap-img-remove" class="btn-outline" style="height:32px;padding:0 14px;font-size:12.5px">Remove</button>
+          </div>
+        `
+        : `
+          <i data-lucide="upload" style="width:28px;height:28px;color:var(--primary)"></i>
+          <div style="font-weight:500;color:var(--primary)">Drag &amp; drop an image here</div>
+          <div style="font-size:12px;color:var(--ink-subtle)">or</div>
+          <label class="btn-solid" style="height:36px;padding:0 20px;font-size:13px;cursor:pointer">
+            Browse Files
+            <input id="ap-img-input" type="file" accept="image/*" class="hidden" />
+          </label>
+        `;
+
+      document.getElementById('ap-img-input')?.addEventListener('change', (e) => {
+        readImageFile(e.target.files?.[0], (url) => {
+          mainImage = url;
+          renderMainDropzone();
+        });
+      });
+
+      document.getElementById('ap-img-remove')?.addEventListener('click', () => {
+        mainImage = '';
+        renderMainDropzone();
+      });
+
+      UI.refreshIcons();
+    }
+
+    /** Renders the 3 interactive gallery slots with click-to-upload, drag-and-drop, preview, and remove. */
+    function renderGallerySlots() {
+      const container = document.getElementById('ap-gallery-slots');
+      if (!container) return;
+
+      container.innerHTML = galleryImages
+        .map((src, idx) =>
+          src
+            ? `
+              <div class="gallery-slot has-image" data-gallery-idx="${idx}" title="Click to replace gallery image ${idx + 1}">
+                <img src="${UI.esc(UI.mediaUrl(src))}" alt="Gallery image ${idx + 1}" />
+                <button type="button" class="gallery-remove-btn" data-gallery-remove="${idx}" aria-label="Remove gallery image ${idx + 1}">
+                  <i data-lucide="x"></i>
+                </button>
+                <input type="file" accept="image/*" class="hidden" data-gallery-input="${idx}" />
+              </div>
+            `
+            : `
+              <div class="gallery-slot" data-gallery-idx="${idx}" title="Click or drop image to add to gallery">
+                <i data-lucide="plus"></i>
+                <input type="file" accept="image/*" class="hidden" data-gallery-input="${idx}" />
+              </div>
+            `
+        )
+        .join('');
+
+      container.querySelectorAll('.gallery-slot').forEach((slot) => {
+        const idx = Number(slot.dataset.galleryIdx);
+        const fileInput = slot.querySelector(`[data-gallery-input="${idx}"]`);
+
+        slot.addEventListener('click', (e) => {
+          if (e.target.closest('[data-gallery-remove]')) return;
+          fileInput?.click();
+        });
+
+        fileInput?.addEventListener('change', (e) => {
+          readImageFile(e.target.files?.[0], (url) => {
+            galleryImages[idx] = url;
+            renderGallerySlots();
+          });
+        });
+
+        slot.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          slot.classList.add('drag-over');
+        });
+        slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+        slot.addEventListener('drop', (e) => {
+          e.preventDefault();
+          slot.classList.remove('drag-over');
+          readImageFile(e.dataTransfer?.files?.[0], (url) => {
+            galleryImages[idx] = url;
+            renderGallerySlots();
+          });
+        });
+      });
+
+      container.querySelectorAll('[data-gallery-remove]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.galleryRemove);
+          galleryImages[idx] = '';
+          renderGallerySlots();
+        });
+      });
+
+      UI.refreshIcons();
+    }
+
+    const dropzoneEl = document.getElementById('ap-dropzone');
+    dropzoneEl?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzoneEl.classList.add('drag-over');
+    });
+    dropzoneEl?.addEventListener('dragleave', () => dropzoneEl.classList.remove('drag-over'));
+    dropzoneEl?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzoneEl.classList.remove('drag-over');
+      readImageFile(e.dataTransfer?.files?.[0], (url) => {
+        mainImage = url;
+        renderMainDropzone();
+      });
+    });
+
+    renderMainDropzone();
+    renderGallerySlots();
 
     root.querySelector('#ap-delete-btn')?.addEventListener('click', () => {
       UI.confirmDialog({
@@ -2244,7 +2153,10 @@
         price: fd.get('price'),
         stock: fd.get('stock'),
         featured,
+        showOnWebsite,
+        visibilityStatus,
         image: mainImage,
+        gallery: galleryImages.filter(Boolean),
         description: fd.get('description'),
         boxContents: fd.get('boxContents'),
         specs: {
@@ -2302,24 +2214,33 @@
   const uiState = {
     search: '',
     filter: 'All',
+    inquiryFilter: 'All',
     cachedItems: [],
     cachedSummary: { totalCustomers: 0, newThisMonth: 0, repeatCustomers: 0 },
+    cachedInquiries: [],
+    cachedInquirySummary: { totalInquiries: 0, unreadCount: 0, resolvedCount: 0 },
   };
 
-  /** Renders the Customers list page with email search, KPI cards, and status filter pills. */
+  /** Renders the Customers list page with email search, KPI cards, status filter pills, and Customer Inquiries. */
   async function renderCustomers(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
-    const { customers } = window.NIHAYA.services;
+    const { customers, inquiries } = window.NIHAYA.services;
 
     if (!skipFetch) {
-      root.innerHTML = UI.loadingStateHTML('Loading customers...');
+      root.innerHTML = UI.loadingStateHTML('Loading customers & inquiries...');
       try {
-        const res = await customers.list();
+        const [res, inqRes] = await Promise.all([customers.list(), inquiries.list()]);
         uiState.cachedItems = res.items || [];
         uiState.cachedSummary = res.summary || {
           totalCustomers: uiState.cachedItems.length,
           newThisMonth: uiState.cachedItems.filter((c) => c.status === 'New').length,
           repeatCustomers: uiState.cachedItems.filter((c) => c.orders >= 2).length,
+        };
+        uiState.cachedInquiries = inqRes.items || [];
+        uiState.cachedInquirySummary = inqRes.summary || {
+          totalInquiries: uiState.cachedInquiries.length,
+          unreadCount: uiState.cachedInquiries.filter((i) => i.status === 'Unread').length,
+          resolvedCount: uiState.cachedInquiries.filter((i) => i.status === 'Resolved').length,
         };
       } catch (err) {
         root.innerHTML = UI.errorStateHTML(err.message);
@@ -2335,7 +2256,18 @@
       return matchQ && matchF;
     });
 
+    const filteredInquiries = uiState.cachedInquiries.filter((inq) => {
+      const matchQ =
+        !q ||
+        inq.email.toLowerCase().includes(q) ||
+        inq.name.toLowerCase().includes(q) ||
+        inq.message.toLowerCase().includes(q);
+      const matchF = uiState.inquiryFilter === 'All' || inq.status === uiState.inquiryFilter;
+      return matchQ && matchF;
+    });
+
     const { totalCustomers, newThisMonth, repeatCustomers } = uiState.cachedSummary;
+    const { unreadCount } = uiState.cachedInquirySummary;
 
     root.innerHTML = `
       <div class="page-stack">
@@ -2409,6 +2341,60 @@
             </table>
           </div>
         </section>
+
+        <section class="card">
+          <div class="card-head">
+            <span class="chip">Customer inquiries${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}</span>
+            <div class="filter-pills">
+              ${['All', 'Unread', 'Read', 'Resolved']
+                .map((tab) => `<button type="button" class="filter-pill ${uiState.inquiryFilter === tab ? 'active' : ''}" data-iqf="${tab}">${tab}</button>`)
+                .join('')}
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="figma-table">
+              <thead>
+                <tr>
+                  <th>SENDER</th>
+                  <th>EMAIL</th>
+                  <th>MESSAGE</th>
+                  <th>DATE</th>
+                  <th>STATUS</th>
+                  <th class="text-right">ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  filteredInquiries.length === 0
+                    ? `<tr><td colspan="6">${UI.emptyStateHTML('No customer inquiries yet', 'Messages sent from the Contact Us page will appear here.')}</td></tr>`
+                    : filteredInquiries
+                        .map((inq) => {
+                          const preview =
+                            inq.message.length > 68 ? inq.message.slice(0, 68) + '…' : inq.message;
+                          return `
+                          <tr>
+                            <td>
+                              <div class="name-cell">
+                                <span class="initial-badge">${UI.esc((inq.name[0] || 'M').toUpperCase())}</span>
+                                <span>${UI.esc(inq.name)}</span>
+                              </div>
+                            </td>
+                            <td style="color:var(--ink-muted)">${UI.esc(inq.email)}</td>
+                            <td style="color:var(--ink-muted);max-width:280px">${UI.esc(preview)}</td>
+                            <td style="color:var(--ink-subtle)">${UI.esc(inq.date)}</td>
+                            <td>${UI.statusPill(inq.status)}</td>
+                            <td class="text-right">
+                              <button type="button" class="btn-outline-sm" data-view-inq="${UI.esc(inq.id)}">View</button>
+                            </td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     `;
 
@@ -2430,11 +2416,117 @@
       })
     );
 
+    root.querySelectorAll('[data-iqf]').forEach((b) =>
+      b.addEventListener('click', () => {
+        uiState.inquiryFilter = b.dataset.iqf;
+        renderCustomers(root, true);
+      })
+    );
+
     root.querySelectorAll('[data-view-cust]').forEach((b) =>
       b.addEventListener('click', () => openCustomerModal(b.dataset.viewCust))
     );
 
+    root.querySelectorAll('[data-view-inq]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const inq = uiState.cachedInquiries.find((x) => x.id === b.dataset.viewInq);
+        if (inq) openInquiryModal(inq, root);
+      })
+    );
+
     UI.refreshIcons();
+  }
+
+  /** Opens the Inquiry Details overlay with full message, status controls, reply link, and delete action. */
+  async function openInquiryModal(inq, root) {
+    const UI = window.NIHAYA.ui;
+    const { inquiries } = window.NIHAYA.services;
+
+    let current = Object.assign({}, inq);
+
+    // Automatically mark Unread inquiries as Read when opened
+    if (current.status === 'Unread') {
+      try {
+        current = await inquiries.updateStatus(current.id, 'Read');
+        const idx = uiState.cachedInquiries.findIndex((x) => x.id === current.id);
+        if (idx !== -1) uiState.cachedInquiries[idx] = current;
+        uiState.cachedInquirySummary.unreadCount = uiState.cachedInquiries.filter((x) => x.status === 'Unread').length;
+        renderCustomers(root, true);
+      } catch {
+        // Proceed showing modal even if background status update fails
+      }
+    }
+
+    const mailSubject = encodeURIComponent('Re: Your inquiry to NIHAYA');
+
+    UI.openModal({
+      title: `Inquiry from ${current.name}`,
+      size: 'figma-customer',
+      bodyHTML: `
+        <div class="figma-cust-modal">
+          <h2 class="figma-cust-name">${UI.esc(current.name)}</h2>
+          <p class="figma-cust-email">${UI.esc(current.email)} &middot; ${UI.esc(current.date)}</p>
+
+          <div class="figma-cust-details">
+            <div class="figma-cust-row">
+              <span class="figma-cust-label">Inquiry ID</span>
+              <span class="figma-cust-val">#${UI.esc(current.id)}</span>
+            </div>
+            <div class="figma-cust-row">
+              <span class="figma-cust-label">Status</span>
+              ${UI.statusPill(current.status)}
+            </div>
+            <div style="margin-top:12px;padding:12px 14px;background:var(--surface,#f4f8f5);border-radius:10px;font-size:13.5px;line-height:1.55;color:var(--ink-dark);white-space:pre-wrap">${UI.esc(current.message)}</div>
+          </div>
+
+          <div class="figma-order-status-field" style="margin-top:14px">
+            <label class="figma-order-status-label" for="inq-status-select">UPDATE STATUS</label>
+            <select id="inq-status-select" class="figma-order-select">
+              ${['Unread', 'Read', 'Resolved']
+                .map((st) => `<option value="${st}" ${current.status === st ? 'selected' : ''}>${st}</option>`)
+                .join('')}
+            </select>
+          </div>
+
+          <div class="figma-cust-actions" style="flex-wrap:wrap">
+            <button type="button" id="inq-delete-btn" class="btn-danger-outline" style="margin-right:auto">Delete</button>
+            <a href="mailto:${UI.esc(current.email)}?subject=${mailSubject}" class="btn-outline">Reply via Email</a>
+            <button type="button" class="btn-solid" data-modal-close>Close</button>
+          </div>
+        </div>
+      `,
+    });
+
+    document.getElementById('inq-status-select')?.addEventListener('change', async (e) => {
+      const nextStatus = e.target.value;
+      try {
+        const updated = await inquiries.updateStatus(current.id, nextStatus);
+        UI.toast(`Inquiry #${current.id} marked as ${updated.status}.`);
+        await renderCustomers(root, false);
+        openInquiryModal(updated, root);
+      } catch (err) {
+        UI.toast(err.message || 'Failed to update inquiry status.', 'error');
+      }
+    });
+
+    document.getElementById('inq-delete-btn')?.addEventListener('click', () => {
+      UI.confirmDialog({
+        title: `Delete inquiry from ${current.name}?`,
+        message: 'This customer message will be permanently removed.',
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            await inquiries.remove(current.id);
+            UI.closeModal();
+            UI.toast('Inquiry deleted.');
+            renderCustomers(root, false);
+          } catch (err) {
+            UI.toast(err.message || 'Failed to delete inquiry.', 'error');
+          }
+        },
+      });
+    });
   }
 
   /** Opens the Figma Customer Details overlay showing contact info, address, totals, and a View Orders button. */
@@ -2686,15 +2778,15 @@
       title: existing ? `Edit Promotion - ${existing.name}` : 'New Promotion',
       bodyHTML: `
         <form id="promo-form" class="page-stack" style="gap:14px" novalidate>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Promotion Name *</label><input name="name" class="figma-input" value="${UI.esc(existing?.name || '')}" placeholder="e.g. Holiday Sale" /></div>
             <div><label class="field-label">Coupon Code *</label><input name="code" class="figma-input" style="text-transform:uppercase" value="${UI.esc(existing?.code || '')}" placeholder="HOLIDAY20" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Discount *</label><input name="discount" class="figma-input" value="${UI.esc(existing?.discount || '')}" placeholder="20% off" /></div>
             <div><label class="field-label">Period *</label><input name="period" class="figma-input" value="${UI.esc(existing?.period || 'Nov 1 - Dec 31')}" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Short Headline</label><input name="subtitle" class="figma-input" value="${UI.esc(existing?.subtitle || '')}" placeholder="20% off chargers" /></div>
             <div><label class="field-label">Applies To</label><input name="scope" class="figma-input" value="${UI.esc(existing?.scope || 'all products')}" /></div>
           </div>
@@ -2848,6 +2940,17 @@
     cachedSummary: { totalOrders: 0, processingCount: 0, deliveredCount: 0 },
   };
 
+  /** Builds a readable item summary string from either `o.items` array or `o.item`. */
+  function formatOrderItemsSummary(o) {
+    if (Array.isArray(o?.items) && o.items.length > 0) {
+      const first = o.items[0];
+      const qty = Math.max(1, Number(first.qty ?? first.quantity) || 1);
+      if (o.items.length === 1) return `${first.name || 'Product'} × ${qty}`;
+      return `${first.name || 'Product'} × ${qty} + ${o.items.length - 1} more`;
+    }
+    return String(o?.item || 'No items');
+  }
+
   /** Renders the Orders page with order search, KPI cards, status filter pills, and order rows. */
   async function renderOrders(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
@@ -2878,12 +2981,14 @@
 
     const q = uiState.search.trim().toLowerCase();
     const filtered = uiState.cachedItems.filter((o) => {
+      const itemText = formatOrderItemsSummary(o).toLowerCase();
       const matchQ =
         !q ||
-        o.id.toLowerCase().includes(q) ||
-        o.customerName.toLowerCase().includes(q) ||
-        (o.fullCustomer || '').toLowerCase().includes(q) ||
-        o.item.toLowerCase().includes(q);
+        String(o.id || '').toLowerCase().includes(q) ||
+        String(o.customerName || '').toLowerCase().includes(q) ||
+        String(o.fullCustomer || '').toLowerCase().includes(q) ||
+        String(o.email || '').toLowerCase().includes(q) ||
+        itemText.includes(q);
       const matchF = uiState.filter === 'All' || o.status === uiState.filter;
       return matchQ && matchF;
     });
@@ -2915,7 +3020,7 @@
           <div class="card-head">
             <span class="chip">Recent orders</span>
             <div class="filter-pills">
-              ${['All', 'Pending', 'Processing', 'Shipped', 'Delivered']
+              ${['All', 'Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']
                 .map((tab) => `<button type="button" class="filter-pill ${uiState.filter === tab ? 'active' : ''}" data-of="${tab}">${tab}</button>`)
                 .join('')}
             </div>
@@ -2930,6 +3035,7 @@
                   <th>ITEM</th>
                   <th>TOTAL</th>
                   <th>DATE</th>
+                  <th>PAYMENT</th>
                   <th>STATUS</th>
                   <th class="text-right">ACTION</th>
                 </tr>
@@ -2937,22 +3043,35 @@
               <tbody>
                 ${
                   filtered.length === 0
-                    ? `<tr><td colspan="7">${UI.emptyStateHTML('No matching orders', 'Try adjusting your search or status filter.')}</td></tr>`
+                    ? `<tr><td colspan="8">${UI.emptyStateHTML('No matching orders', 'Try adjusting your search or status filter.')}</td></tr>`
                     : filtered
-                        .map(
-                          (o) => `
+                        .map((o) => {
+                          const payStatus = o.paymentStatus === 'Paid' ? 'Paid' : 'Payment Pending';
+                          const payCls = payStatus === 'Paid' ? 'pill-green' : 'pill-amber';
+                          const itemLabel = formatOrderItemsSummary(o);
+                          return `
                           <tr>
                             <td><strong style="color:var(--primary)">#${UI.esc(o.id)}</strong></td>
-                            <td>${UI.esc(o.customerName)}</td>
-                            <td style="color:var(--ink-muted)">${UI.esc(o.item)}</td>
+                            <td>${UI.esc(o.customerName || o.fullCustomer || 'Customer')}</td>
+                            <td style="color:var(--ink-muted)">${UI.esc(itemLabel)}</td>
                             <td class="price-green">${UI.formatPeso(o.total)}</td>
-                            <td style="color:var(--ink-subtle)">${UI.esc(o.date)}</td>
+                            <td style="color:var(--ink-subtle)">${UI.esc(o.date || '')}</td>
+                            <td>
+                              <button
+                                type="button"
+                                class="status-pill ${payCls} payment-toggle-pill"
+                                data-toggle-pay="${UI.esc(o.id)}"
+                                title="${payStatus === 'Paid' ? 'Click to mark as Payment Pending' : 'Click to verify payment as Paid'}"
+                              >
+                                ${UI.esc(payStatus)}
+                              </button>
+                            </td>
                             <td>${UI.statusPill(o.status)}</td>
                             <td class="text-right">
                               <button type="button" class="btn-outline-sm" data-view-ord="${UI.esc(o.id)}">View</button>
                             </td>
-                          </tr>`
-                        )
+                          </tr>`;
+                        })
                         .join('')
                 }
               </tbody>
@@ -2980,17 +3099,68 @@
       })
     );
 
+    root.querySelectorAll('[data-toggle-pay]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ord = uiState.cachedItems.find((x) => x.id === b.dataset.togglePay);
+        if (!ord) return;
+        requestPaymentToggle(ord, () => renderOrders(root, false));
+      })
+    );
+
     root.querySelectorAll('[data-view-ord]').forEach((b) =>
-      b.addEventListener('click', () => openOrderModal(b.dataset.viewOrd))
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openOrderModal(b.dataset.viewOrd);
+      })
     );
 
     UI.refreshIcons();
   }
 
+  /** Handles toggling payment status with confirmation before verifying as Paid. */
+  function requestPaymentToggle(order, onDone) {
+    const UI = window.NIHAYA.ui;
+    const { orders } = window.NIHAYA.services;
+    const isCurrentlyPaid = order.paymentStatus === 'Paid';
+    const nextPaymentStatus = isCurrentlyPaid ? 'Payment Pending' : 'Paid';
+    const custDisplay = order.fullCustomer || order.customerName || 'Customer';
+
+    const performUpdate = async () => {
+      try {
+        await orders.updatePaymentStatus(order.id, nextPaymentStatus);
+        UI.toast(
+          nextPaymentStatus === 'Paid'
+            ? `Order #${order.id} payment verified as Paid.`
+            : `Order #${order.id} set to Payment Pending.`
+        );
+        if (typeof onDone === 'function') onDone();
+      } catch (err) {
+        UI.toast(err.message || 'Failed to update payment status.', 'error');
+      }
+    };
+
+    if (nextPaymentStatus === 'Paid') {
+      UI.confirmDialog({
+        title: `Verify Payment for Order #${order.id}?`,
+        message: `Confirm that payment of ${UI.formatPeso(order.total)} from ${custDisplay} (${order.paymentMethod}) has been received?`,
+        confirmLabel: 'Mark as Paid',
+        danger: false,
+        onConfirm: performUpdate,
+      });
+    } else {
+      performUpdate();
+    }
+  }
+
+  let activeOrderModalReqId = 0;
+
   /** Opens the Figma Order Details overlay with Items, Customer, Delivery, Payment, Warranty, and status updates. */
   async function openOrderModal(orderId) {
     const UI = window.NIHAYA.ui;
     const { orders } = window.NIHAYA.services;
+    const reqId = ++activeOrderModalReqId;
 
     UI.openModal({
       title: `Order #${orderId}`,
@@ -3000,16 +3170,40 @@
 
     try {
       const o = await orders.getById(orderId);
-      const qty = o.qty || 1;
-      const shippingFee = o.shippingFee !== undefined ? o.shippingFee : 75;
-      const subtotal = o.subtotal !== undefined ? o.subtotal : Math.max(0, o.total - shippingFee);
+      if (reqId !== activeOrderModalReqId) return;
+
+      const customerName = o.fullCustomer || o.customerName || 'Customer';
+      const phone = o.phone || o.mobile || 'Not provided';
+      const shippingFee = o.shipping !== undefined ? Number(o.shipping) : Number(o.shippingFee || 0);
+      const subtotal = o.subtotal !== undefined ? Number(o.subtotal) : Math.max(0, Number(o.total || 0) - shippingFee);
       const warrantyStatus = o.status === 'Delivered' ? 'Active' : 'Starts on delivery';
+      const payStatus = o.paymentStatus === 'Paid' ? 'Paid' : 'Payment Pending';
+
+      const itemsList =
+        Array.isArray(o.items) && o.items.length > 0
+          ? o.items
+          : [{ name: o.item || 'Order Item', qty: o.qty || 1, price: subtotal }];
+
+      const itemsRowsHtml = itemsList
+        .map((it) => {
+          const itemQty = Math.max(1, Number(it.qty ?? it.quantity) || 1);
+          const lineTotal = (Number(it.price) || 0) * itemQty;
+          return `
+            <div class="figma-cust-row">
+              <span class="figma-cust-label">${UI.esc(it.name || 'Product')} &times; ${itemQty}</span>
+              <span class="figma-cust-val">${UI.formatPeso(lineTotal)}</span>
+            </div>`;
+        })
+        .join('');
+
+      const proofUrl = o.proofOfPayment ? UI.mediaUrl(o.proofOfPayment) : '';
 
       const nextStepMap = {
         Pending: { next: 'Processing', label: 'Mark as Processing' },
         Processing: { next: 'Shipped', label: 'Mark as Shipped' },
         Shipped: { next: 'Delivered', label: 'Mark as Delivered' },
         Delivered: { next: 'Delivered', label: 'Save Status' },
+        Cancelled: { next: 'Cancelled', label: 'Save Status' },
       };
       const nextAction = nextStepMap[o.status] || { next: 'Shipped', label: 'Mark as Shipped' };
 
@@ -3018,8 +3212,15 @@
         size: 'figma-order',
         bodyHTML: `
           <div class="figma-cust-modal">
-            <h2 class="figma-cust-name">Order #${UI.esc(o.id)}</h2>
-            <p class="figma-cust-email">Placed ${UI.esc(o.date)} by ${UI.esc(o.fullCustomer)}</p>
+            <div class="figma-modal-head">
+              <div>
+                <h2 class="figma-cust-name">Order #${UI.esc(o.id)}</h2>
+                <p class="figma-cust-email">Placed ${UI.esc(o.date || '')} by ${UI.esc(customerName)}</p>
+              </div>
+              <button type="button" class="modal-close" data-modal-close aria-label="Close order details">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
 
             <div class="figma-cust-details">
               <div class="figma-cust-row">
@@ -3028,10 +3229,7 @@
               </div>
 
               <div class="figma-order-section">ITEMS</div>
-              <div class="figma-cust-row">
-                <span class="figma-cust-label">${UI.esc(o.item)} &times; ${qty}</span>
-                <span class="figma-cust-val">${UI.formatPeso(subtotal)}</span>
-              </div>
+              ${itemsRowsHtml}
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Subtotal</span>
                 <span class="figma-cust-val">${UI.formatPeso(subtotal)}</span>
@@ -3048,25 +3246,25 @@
               <div class="figma-order-section">CUSTOMER</div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Name</span>
-                <span class="figma-cust-val">${UI.esc(o.fullCustomer)}</span>
+                <span class="figma-cust-val">${UI.esc(customerName)}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Mobile</span>
-                <span class="figma-cust-val">${UI.esc(o.mobile || '0917 234 5678')}</span>
+                <span class="figma-cust-val">${UI.esc(phone)}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Email</span>
-                <span class="figma-cust-val">${UI.esc(o.email)}</span>
+                <span class="figma-cust-val">${UI.esc(o.email || '')}</span>
               </div>
 
               <div class="figma-order-section">DELIVERY</div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Method</span>
-                <span class="figma-cust-val">${UI.esc(o.deliveryMethod || 'Delivery')}</span>
+                <span class="figma-cust-val">${UI.esc(o.deliveryMethod || 'Delivery (LBC)')}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Address</span>
-                <span class="figma-cust-val">${UI.esc(o.address)}</span>
+                <span class="figma-cust-val">${UI.esc(o.address || 'Not provided')}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Notes</span>
@@ -3076,12 +3274,33 @@
               <div class="figma-order-section">PAYMENT</div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Method</span>
-                <span class="figma-cust-val">${UI.esc(o.paymentMethod)}</span>
+                <span class="figma-cust-val">${UI.esc(o.paymentMethod || '')}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Payment status</span>
-                <span class="figma-cust-val">${UI.esc(o.paymentStatus)}</span>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+                  ${UI.statusPill(payStatus)}
+                  <button type="button" id="figma-ord-pay-toggle" class="payment-verify-btn">
+                    ${payStatus === 'Paid' ? 'Set Pending' : 'Verify Payment'}
+                  </button>
+                </div>
               </div>
+              ${
+                proofUrl
+                  ? `<div class="figma-cust-row">
+                       <span class="figma-cust-label">Proof of payment</span>
+                       <a href="${UI.esc(proofUrl)}" target="_blank" rel="noopener noreferrer" class="order-proof-link">View attachment</a>
+                     </div>`
+                  : ''
+              }
+              ${
+                payStatus === 'Paid' && o.paymentVerifiedAt
+                  ? `<div class="figma-cust-row">
+                       <span class="figma-cust-label">Verified at</span>
+                       <span class="figma-cust-val">${UI.esc(UI.formatDateTime(o.paymentVerifiedAt))}</span>
+                     </div>`
+                  : ''
+              }
 
               <div class="figma-order-section">WARRANTY &amp; RETURNS</div>
               <div class="figma-cust-row">
@@ -3097,7 +3316,7 @@
             <div class="figma-order-status-field">
               <label class="figma-order-status-label" for="figma-ord-status-select">UPDATE STATUS</label>
               <select id="figma-ord-status-select" class="figma-order-select">
-                ${['Pending', 'Processing', 'Shipped', 'Delivered']
+                ${['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']
                   .map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`)
                   .join('')}
               </select>
@@ -3116,7 +3335,7 @@
         try {
           await orders.updateStatus(o.id, status);
           UI.toast(`Order #${o.id} updated to ${status}.`);
-          window.NIHAYA.app.refreshCurrentPage();
+          window.NIHAYA.app.refreshCurrentPage(true);
           openOrderModal(o.id);
         } catch (err) {
           UI.toast(err.message || 'Failed to update order status.', 'error');
@@ -3124,15 +3343,46 @@
         }
       };
 
+      document.getElementById('figma-ord-pay-toggle')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        requestPaymentToggle(o, () => {
+          window.NIHAYA.app.refreshCurrentPage(true);
+          openOrderModal(o.id);
+        });
+      });
+
       document.getElementById('figma-ord-status-select')?.addEventListener('change', (e) => {
         applyStatus(e.target.value, null);
       });
 
       document.getElementById('figma-ord-primary-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
         applyStatus(nextAction.next, e.currentTarget);
       });
     } catch (err) {
-      UI.closeModal();
+      if (reqId !== activeOrderModalReqId) return;
+      UI.openModal({
+        title: `Order #${orderId}`,
+        size: 'figma-order',
+        bodyHTML: `
+          <div class="figma-cust-modal">
+            <div class="figma-modal-head">
+              <div>
+                <h2 class="figma-cust-name">Order #${UI.esc(orderId)}</h2>
+                <p class="figma-cust-email" style="color:var(--danger)">${UI.esc(err.message || 'Failed to load order details.')}</p>
+              </div>
+              <button type="button" class="modal-close" data-modal-close aria-label="Close">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            <div class="figma-cust-actions">
+              <button type="button" class="btn-outline" data-modal-close>Close</button>
+              <button type="button" id="retry-order-modal-btn" class="btn-solid">Retry</button>
+            </div>
+          </div>
+        `,
+      });
+      document.getElementById('retry-order-modal-btn')?.addEventListener('click', () => openOrderModal(orderId));
       UI.toast(err.message || 'Failed to load order details.', 'error');
     }
   }
@@ -3158,15 +3408,22 @@
     root.innerHTML = UI.loadingStateHTML('Loading account settings...');
 
     let profile = null;
+    let paymentSettings = null;
     try {
-      profile = await account.getProfile();
+      [profile, paymentSettings] = await Promise.all([
+        account.getProfile(),
+        account.getPaymentSettings(),
+      ]);
     } catch (err) {
       root.innerHTML = UI.errorStateHTML(err.message);
       root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderAccount(root));
       return;
     }
 
-    let photo = profile.photo || '';
+    let photo = profile?.photo || '';
+    let qrImage = paymentSettings?.qrImage || '';
+    const displayName = profile?.fullName || 'Admin';
+    const initial = (displayName[0] || 'A').toUpperCase();
 
     root.innerHTML = `
       <div class="page-stack">
@@ -3183,11 +3440,11 @@
 
             <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
               <div class="account-avatar-lg" id="acct-avatar-box">
-                ${photo ? `<img src="${UI.esc(photo)}" alt="" />` : UI.esc((profile.fullName[0] || 'R').toUpperCase())}
+                ${photo ? `<img src="${UI.esc(UI.mediaUrl(photo))}" alt="" />` : UI.esc(initial)}
               </div>
               <div>
-                <div style="font-size:16px;font-weight:700;color:var(--primary)">${UI.esc(profile.fullName)}</div>
-                <div style="font-size:12.5px;color:var(--ink-subtle)">${UI.esc(profile.role)}</div>
+                <div style="font-size:16px;font-weight:700;color:var(--primary)">${UI.esc(displayName)}</div>
+                <div style="font-size:12.5px;color:var(--ink-subtle)">${UI.esc(profile?.role || 'Admin')}</div>
               </div>
               <label class="btn-outline" style="height:38px;padding:0 20px;font-size:13px;cursor:pointer">
                 Change photo
@@ -3195,15 +3452,15 @@
               </label>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div><label class="field-label">Full Name *</label><input name="fullName" class="figma-input" value="${UI.esc(profile.fullName)}" /></div>
-              <div><label class="field-label">Username *</label><input name="username" class="figma-input" value="${UI.esc(profile.username)}" /></div>
+            <div class="form-grid-2">
+              <div><label class="field-label">Full Name *</label><input name="fullName" class="figma-input" value="${UI.esc(profile?.fullName || '')}" /></div>
+              <div><label class="field-label">Username *</label><input name="username" class="figma-input" value="${UI.esc(profile?.username || '')}" /></div>
             </div>
 
-            <div><label class="field-label">Email Address *</label><input name="email" type="email" class="figma-input" value="${UI.esc(profile.email)}" /></div>
-            <div><label class="field-label">Mobile Number</label><input name="mobile" class="figma-input" value="${UI.esc(profile.mobile)}" /></div>
+            <div><label class="field-label">Email Address *</label><input name="email" type="email" class="figma-input" value="${UI.esc(profile?.email || '')}" /></div>
+            <div><label class="field-label">Mobile Number</label><input name="mobile" class="figma-input" value="${UI.esc(profile?.mobile || '')}" /></div>
 
-            <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;flex-wrap:wrap">
               <a href="./dashboard.html" class="btn-outline">Cancel</a>
               <button type="submit" id="acct-save-btn" class="btn-solid">Save changes</button>
             </div>
@@ -3223,6 +3480,50 @@
             <button type="submit" id="acct-pw-btn" class="btn-solid btn-full" style="margin-top:4px">Update password</button>
           </form>
         </section>
+
+        <form id="acct-payment-form" class="card page-stack" style="gap:16px" novalidate>
+          <div class="row-between" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <span class="chip">Payment &amp; QRPh Settings</span>
+              <p style="margin:8px 0 0;font-size:13px;color:var(--ink-subtle)">
+                Shown on customer checkout. Works with GCash, Maya, GoTyme, and any QRPh-supported Philippine bank.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-account" style="gap:20px;align-items:start">
+            <div>
+              <label class="field-label">QRPh Code Image</label>
+              <div class="upload-dropzone" id="qrph-dropzone" style="min-height:220px"></div>
+              <p style="margin:8px 0 0;font-size:11.5px;color:var(--ink-subtle)">
+                Upload your official QRPh image (PNG, JPG, or WEBP, up to 5 MB).
+              </p>
+            </div>
+
+            <div class="page-stack" style="gap:14px">
+              <div>
+                <label class="field-label">Account / Merchant Name *</label>
+                <input name="accountName" class="figma-input" value="${UI.esc(paymentSettings?.accountName || '')}" placeholder="e.g. NIHAYA Cellphone & Accessories" />
+              </div>
+              <div>
+                <label class="field-label">Account / Reference Number</label>
+                <input name="accountNumber" class="figma-input" value="${UI.esc(paymentSettings?.accountNumber || '')}" placeholder="e.g. 0917 123 4567" />
+              </div>
+              <div>
+                <label class="field-label">Supported Apps Label</label>
+                <input name="bankOrWallet" class="figma-input" value="${UI.esc(paymentSettings?.bankOrWallet || 'QRPh (GCash, Maya, GoTyme & PH Banks)')}" placeholder="QRPh (GCash, Maya, GoTyme & PH Banks)" />
+              </div>
+              <div>
+                <label class="field-label">Checkout Instructions</label>
+                <textarea name="instructions" rows="2" class="figma-textarea" placeholder="Scan the QRPh code using GCash, Maya, GoTyme, or any PH banking app and upload your receipt.">${UI.esc(paymentSettings?.instructions || '')}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <button type="submit" id="acct-payment-save-btn" class="btn-solid">Save QRPh settings</button>
+          </div>
+        </form>
       </div>
     `;
 
@@ -3302,6 +3603,108 @@
       }
     });
 
+    function readQrFile(file) {
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        UI.toast('Please choose a valid PNG, JPG, or WEBP image file.', 'error');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.toast('QRPh image must be 5 MB or smaller.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        qrImage = String(reader.result);
+        renderQrDropzone();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderQrDropzone() {
+      const dz = document.getElementById('qrph-dropzone');
+      if (!dz) return;
+      dz.innerHTML = qrImage
+        ? `
+          <img src="${UI.esc(UI.mediaUrl(qrImage))}" alt="QRPh preview" style="max-width:100%;max-height:170px;border-radius:12px;object-fit:contain;background:#fff;padding:6px" />
+          <div class="upload-preview-actions">
+            <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
+              Replace QR
+              <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <button type="button" id="qrph-img-remove" class="btn-outline" style="height:32px;padding:0 14px;font-size:12.5px">Remove</button>
+          </div>
+        `
+        : `
+          <i data-lucide="qr-code" style="width:32px;height:32px;color:var(--primary)"></i>
+          <div style="font-weight:500;color:var(--primary)">Drag &amp; drop your QRPh image here</div>
+          <div style="font-size:12px;color:var(--ink-subtle)">or</div>
+          <label class="btn-solid" style="height:36px;padding:0 20px;font-size:13px;cursor:pointer">
+            Upload QRPh Image
+            <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+          </label>
+        `;
+
+      document.getElementById('qrph-img-input')?.addEventListener('change', (e) => {
+        readQrFile(e.target.files?.[0]);
+      });
+
+      document.getElementById('qrph-img-remove')?.addEventListener('click', () => {
+        qrImage = '';
+        renderQrDropzone();
+      });
+
+      UI.refreshIcons();
+    }
+
+    const qrDropzoneEl = document.getElementById('qrph-dropzone');
+    qrDropzoneEl?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.add('drag-over');
+    });
+    qrDropzoneEl?.addEventListener('dragleave', () => qrDropzoneEl.classList.remove('drag-over'));
+    qrDropzoneEl?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.remove('drag-over');
+      readQrFile(e.dataTransfer?.files?.[0]);
+    });
+
+    renderQrDropzone();
+
+    root.querySelector('#acct-payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fd = new FormData(form);
+      const payload = {
+        methodLabel: 'QRPh',
+        accountName: String(fd.get('accountName') || '').trim(),
+        accountNumber: String(fd.get('accountNumber') || '').trim(),
+        bankOrWallet: String(fd.get('bankOrWallet') || '').trim(),
+        instructions: String(fd.get('instructions') || '').trim(),
+        qrImage,
+      };
+
+      const check = V.validatePaymentSettings(payload);
+      if (!check.valid) {
+        V.showFormErrors(form, check.errors);
+        return;
+      }
+      V.clearFormErrors(form);
+
+      const btn = document.getElementById('acct-payment-save-btn');
+      UI.setButtonBusy(btn, true, 'Saving...');
+      try {
+        const updated = await account.updatePaymentSettings(payload);
+        qrImage = updated?.qrImage || qrImage;
+        renderQrDropzone();
+        UI.toast('QRPh payment settings saved.');
+      } catch (err) {
+        UI.toast(err.message || 'Failed to save QRPh settings.', 'error');
+      } finally {
+        UI.setButtonBusy(btn, false);
+      }
+    });
+
     UI.refreshIcons();
   }
 
@@ -3317,11 +3720,29 @@
    ========================================================= */
 
 (function () {
-  /** Initializes form validation and authService handlers for Login and Account Recovery pages. */
-  function initAuthPage(authPage) {
+  /** Validates a post-login redirect target so only safe local admin pages are allowed. */
+  function resolvePostLoginUrl(rawNext) {
+    if (!rawNext || typeof rawNext !== 'string') return './dashboard.html';
+    const trimmed = rawNext.trim();
+    const isSafeRelative =
+      (trimmed.startsWith('./') || trimmed.startsWith('/')) &&
+      !trimmed.startsWith('//') &&
+      !/login\.html|index\.html/i.test(trimmed);
+    return isSafeRelative ? trimmed : './dashboard.html';
+  }
+
+  /** Initializes form validation and authService handlers for Entry, Login, and Account Recovery pages. */
+  async function initAuthPage(authPage) {
     const auth = window.NIHAYA.auth;
     const UI = window.NIHAYA.ui;
     const V = window.NIHAYA.validators;
+
+    // Application entry point (index.html): check authentication first; default to login.html
+    if (authPage === 'entry') {
+      const verification = await auth.verifySession();
+      window.location.replace(verification.authenticated ? './dashboard.html' : './login.html');
+      return;
+    }
 
     document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3334,6 +3755,8 @@
     });
 
     if (authPage === 'login') {
+      // Never auto-redirect unauthenticated users; clear any in-memory session state on login page
+
       document.getElementById('login-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const identifier = document.getElementById('login-id').value.trim();
@@ -3363,7 +3786,7 @@
         try {
           await auth.login({ identifier, password, remember });
           const next = new URLSearchParams(window.location.search).get('next');
-          window.location.href = next && next.startsWith('/') ? next : './dashboard.html';
+          window.location.replace(resolvePostLoginUrl(next));
         } catch (err) {
           pwErr.textContent = err.message || 'Sign-in failed. Please check your credentials.';
           pwErr.classList.remove('hidden');
@@ -3485,45 +3908,76 @@
    ========================================================= */
 
 (function () {
-  /** Main application entry point: checks auth, binds sidebar/topbar events, and renders the active HTML page. */
-  function boot() {
+  let hasBooted = false;
+
+  /** Main application entry point: enforces authentication, binds sidebar/topbar events, and renders the active HTML page. */
+  async function boot() {
+    if (hasBooted) return;
+    hasBooted = true;
     const { auth, ui: UI, pages, services } = window.NIHAYA;
 
-    // 1. Auth pages (login, forgot-password, forgot-username, reset-password)
+    // 1. Entry & Auth pages (index, login, forgot-password, forgot-username, reset-password)
     const authPage = document.body?.dataset?.authPage;
     if (authPage) {
-      pages.initAuthPage(authPage);
+      await pages.initAuthPage(authPage);
       return;
     }
 
-    // 2. Protected route guard for admin pages
+    // 2. Protected route guard for all admin modules (dashboard, products, orders, customers, marketing, account)
+    // Note: Frontend guards prevent unauthenticated UI access only; the backend must enforce auth on all API endpoints.
     const shell = document.getElementById('app-shell');
     const pageRoot = document.getElementById('page-root');
     if (!shell || !pageRoot) return;
-    if (!auth.requireAuth()) return;
+    // Verify HttpOnly session cookie against the backend auth API before revealing admin UI
+    const verification = await auth.verifySession();
+    if (!verification.authenticated) {
+      auth.redirectToLogin();
+      return;
+    }
+    document.body.classList.add('auth-ready');
 
     const mobileBackdrop = document.getElementById('mobile-backdrop');
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
     const profileBtn = document.getElementById('profile-btn');
     const profilePopover = document.getElementById('profile-popover');
+
+    function openMobile() {
+      shell.classList.add('mobile-open');
+      mobileBackdrop?.classList.remove('hidden');
+      document.body.classList.add('mobile-nav-open');
+      mobileMenuBtn?.setAttribute('aria-expanded', 'true');
+    }
 
     function closeMobile() {
       shell.classList.remove('mobile-open');
       mobileBackdrop?.classList.add('hidden');
+      document.body.classList.remove('mobile-nav-open');
+      mobileMenuBtn?.setAttribute('aria-expanded', 'false');
     }
 
+    /** Syncs topbar admin profile name, role, and uploaded profile photo from the authenticated admin account. */
     async function syncShell() {
       try {
-        const user = (await services.account.getProfile()) || auth.getUser();
+        const user = auth.getUser() || (await services.account.getProfile());
         if (!user) return;
+        const displayName = user.fullName || 'Admin';
+        const initial = (displayName[0] || 'A').toUpperCase();
+
         const nameEl = document.getElementById('topbar-admin-name');
         const ddName = document.getElementById('dropdown-admin-name');
         const ddEmail = document.getElementById('dropdown-admin-email');
         const orb = document.getElementById('topbar-avatar');
 
-        if (nameEl) nameEl.textContent = user.fullName || 'Admin';
-        if (ddName) ddName.textContent = user.fullName || 'Admin';
+        if (nameEl) nameEl.textContent = displayName;
+        if (ddName) ddName.textContent = displayName;
         if (ddEmail) ddEmail.textContent = user.email || '';
-        if (orb) orb.style.backgroundImage = user.photo ? `url("${user.photo}")` : '';
+        if (orb) {
+          if (user.photo) {
+            orb.innerHTML = `<img src="${UI.esc(UI.mediaUrl(user.photo))}" alt="${UI.esc(displayName)}" />`;
+          } else {
+            orb.textContent = initial;
+          }
+        }
       } catch {
         // fallback silently if profile header fails
       }
@@ -3538,7 +3992,7 @@
       return bodyPage;
     }
 
-    function refreshCurrentPage() {
+    function refreshCurrentPage(skipShellSync = false) {
       const key = resolvePageKey();
       const activeNav = key === 'products-all' || key === 'add-product' ? 'products' : key;
 
@@ -3550,20 +4004,33 @@
       if (typeof renderer === 'function') {
         renderer(pageRoot);
       }
-      syncShell();
+      if (!skipShellSync) syncShell();
       UI.refreshIcons();
     }
 
     // Mobile drawer bindings
-    document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
-      shell.classList.add('mobile-open');
-      mobileBackdrop?.classList.remove('hidden');
+    mobileMenuBtn?.addEventListener('click', () => {
+      if (shell.classList.contains('mobile-open')) {
+        closeMobile();
+      } else {
+        openMobile();
+      }
     });
     document.getElementById('mobile-close-btn')?.addEventListener('click', closeMobile);
     mobileBackdrop?.addEventListener('click', closeMobile);
     document.querySelectorAll('#sidebar-nav .nav-pill').forEach((a) =>
       a.addEventListener('click', closeMobile)
     );
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && shell.classList.contains('mobile-open')) {
+        closeMobile();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1024 && shell.classList.contains('mobile-open')) {
+        closeMobile();
+      }
+    });
 
     // Profile dropdown bindings
     profileBtn?.addEventListener('click', (e) => {
@@ -3580,28 +4047,6 @@
       window.location.href = './my-account.html';
     });
 
-    const resetBtn = document.getElementById('dropdown-reset-btn');
-    if (resetBtn) {
-      if (!window.NIHAYA.config.USE_MOCK_API) {
-        resetBtn.classList.add('hidden');
-      } else {
-        resetBtn.addEventListener('click', () => {
-          profilePopover?.classList.add('hidden');
-          UI.confirmDialog({
-            title: 'Reset demo data?',
-            message: 'Restore all NIHAYA mock data back to defaults?',
-            confirmLabel: 'Reset Data',
-            danger: true,
-            onConfirm: async () => {
-              await services.account.resetDemoData();
-              UI.toast('Demo data restored.');
-              refreshCurrentPage();
-            },
-          });
-        });
-      }
-    }
-
     document.getElementById('dropdown-logout-btn')?.addEventListener('click', () => {
       profilePopover?.classList.add('hidden');
       UI.confirmDialog({
@@ -3611,7 +4056,7 @@
         danger: false,
         onConfirm: async () => {
           await auth.logout();
-          window.location.href = './login.html';
+          window.location.replace('./login.html');
         },
       });
     });
