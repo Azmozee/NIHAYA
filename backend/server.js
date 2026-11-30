@@ -28,6 +28,7 @@ const { URL } = require('node:url');
 const {
   db,
   UPLOADS_DIR,
+  PRIVATE_UPLOADS_DIR,
   HttpError,
   hashPassword,
   verifyPassword,
@@ -462,7 +463,7 @@ function createAdminSession(adminId) {
    Static File Serving (With Server-Side Admin HTML Protection)
    ========================================================= */
 
-function serveStaticFile(req, res, baseDir, relPath, { isUpload = false } = {}) {
+function serveStaticFile(req, res, baseDir, relPath, { isUpload = false, isPrivate = false } = {}) {
   const safeRel = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
   const fullPath = path.resolve(baseDir, safeRel);
   if (!fullPath.startsWith(path.resolve(baseDir))) {
@@ -499,7 +500,7 @@ function serveStaticFile(req, res, baseDir, relPath, { isUpload = false } = {}) 
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   const headers = Object.assign(buildSecurityHeaders(req, { isUpload }), {
     'Content-Type': contentType,
-    'Cache-Control': isUpload ? 'public, max-age=3600' : 'no-cache',
+    'Cache-Control': isPrivate ? 'private, no-store' : isUpload ? 'public, max-age=3600' : 'no-cache',
   });
   res.writeHead(200, headers);
   fs.createReadStream(target).pipe(res);
@@ -968,7 +969,7 @@ async function handleApiRequest(req, res, parsedUrl) {
       }
 
       const proofOfPayment = body.proofOfPayment
-        ? persistUploadedFile(body.proofOfPayment, 'proof', { allowPdf: true })
+        ? persistUploadedFile(body.proofOfPayment, 'proof', { allowPdf: true, isPrivate: true })
         : '';
 
       // Atomic DB transaction: verify published status, verify stock, compute server prices, decrement stock, save order
@@ -1623,6 +1624,37 @@ async function handleApiRequest(req, res, parsedUrl) {
       return sendJson(req, res, 200, serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id)));
     }
 
+    const orderProofMatch = pathname.match(/^\/api\/orders\/([^/]+)\/proof$/);
+    if (method === 'GET' && orderProofMatch) {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const id = decodeURIComponent(orderProofMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT proof_of_payment FROM orders WHERE id = ?').get(id);
+      if (!existing || !existing.proof_of_payment) {
+        return sendJson(req, res, 404, { message: 'Proof of payment not found.' });
+      }
+
+      const stored = String(existing.proof_of_payment).trim();
+      const fileName = path.basename(stored);
+      if (!/^[a-z0-9_-]+\.(png|jpg|webp|gif|pdf)$/i.test(fileName)) {
+        return sendJson(req, res, 404, { message: 'Proof of payment not found.' });
+      }
+
+      const privatePath = path.join(PRIVATE_UPLOADS_DIR, fileName);
+      if (fs.existsSync(privatePath) && fs.statSync(privatePath).isFile()) {
+        return serveStaticFile(req, res, PRIVATE_UPLOADS_DIR, fileName, { isUpload: true, isPrivate: true });
+      }
+
+      // Backwards-compatible fallback for legacy proof files created before private_uploads/
+      const legacyPath = path.join(UPLOADS_DIR, fileName);
+      if (fs.existsSync(legacyPath) && fs.statSync(legacyPath).isFile()) {
+        return serveStaticFile(req, res, UPLOADS_DIR, fileName, { isUpload: true, isPrivate: true });
+      }
+
+      return sendJson(req, res, 404, { message: 'Proof of payment file is missing.' });
+    }
+
     const orderIdMatch = pathname.match(/^\/api\/orders\/([^/]+)$/);
     if (method === 'GET' && orderIdMatch) {
       const auth = requireAdmin(req, res);
@@ -1862,6 +1894,12 @@ const server = http.createServer((req, res) => {
 
   if (pathname.startsWith('/uploads/')) {
     const rel = pathname.slice('/uploads/'.length);
+    // Block direct public access to any legacy payment receipt files
+    if (path.basename(rel).toLowerCase().startsWith('proof-')) {
+      res.writeHead(404, Object.assign(buildSecurityHeaders(req), { 'Content-Type': 'text/plain; charset=utf-8' }));
+      res.end('Not found');
+      return;
+    }
     serveStaticFile(req, res, UPLOADS_DIR, rel, { isUpload: true });
     return;
   }

@@ -17,10 +17,12 @@ const { DatabaseSync } = require('node:sqlite');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const PRIVATE_UPLOADS_DIR = path.join(__dirname, 'private_uploads');
 const DB_PATH = path.join(DATA_DIR, 'nihaya.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(PRIVATE_UPLOADS_DIR, { recursive: true });
 
 /** Explicit safe HTTP error whose message may be returned to clients. */
 class HttpError extends Error {
@@ -220,17 +222,18 @@ function detectFileTypeByMagicBytes(buffer) {
 }
 
 /**
- * Validates and persists a base64 data-URL upload into backend/uploads/.
+ * Validates and persists a base64 data-URL upload into backend/uploads/ (public)
+ * or backend/private_uploads/ (private, e.g. payment receipts with customer PII).
  * Verifies file size (<= 5 MB), declared MIME type, AND actual binary magic bytes.
  * Never accepts SVG, HTML, JS, or executable payloads.
  */
-function persistUploadedFile(value, prefix = 'img', { allowPdf = false } = {}) {
+function persistUploadedFile(value, prefix = 'img', { allowPdf = false, isPrivate = false } = {}) {
   if (!value || typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
 
-  // Allow keeping an already-stored safe `/uploads/<safe-filename>` path
-  if (/^\/uploads\/[a-z0-9_-]+\.(png|jpg|webp|gif|pdf)$/i.test(trimmed)) {
+  // For public assets, allow keeping an already-stored safe `/uploads/<safe-filename>` path
+  if (!isPrivate && /^\/uploads\/[a-z0-9_-]+\.(png|jpg|webp|gif|pdf)$/i.test(trimmed)) {
     return trimmed;
   }
 
@@ -260,6 +263,10 @@ function persistUploadedFile(value, prefix = 'img', { allowPdf = false } = {}) {
 
   const safePrefix = String(prefix || 'img').replace(/[^a-z0-9_-]/gi, '') || 'img';
   const fileName = `${safePrefix}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${detected.ext}`;
+  if (isPrivate) {
+    fs.writeFileSync(path.join(PRIVATE_UPLOADS_DIR, fileName), buffer, { mode: 0o600 });
+    return fileName;
+  }
   fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buffer, { mode: 0o644 });
   return `/uploads/${fileName}`;
 }
@@ -695,7 +702,7 @@ function serializeOrder(row) {
     shipping: Number(row.shipping) || 0,
     shippingFee: Number(row.shipping) || 0,
     total: Number(row.total) || 0,
-    proofOfPayment: row.proof_of_payment || '',
+    proofOfPayment: row.proof_of_payment ? `/api/orders/${encodeURIComponent(row.id)}/proof` : '',
     notes: row.notes || '',
     date: row.created_at ? row.created_at.slice(0, 10) : '',
     createdAt: row.created_at,
@@ -813,6 +820,7 @@ module.exports = {
   db,
   DB_PATH,
   UPLOADS_DIR,
+  PRIVATE_UPLOADS_DIR,
   HttpError,
   hashPassword,
   verifyPassword,
