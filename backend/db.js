@@ -475,6 +475,7 @@ function initSchema() {
   ensureColumn('sessions', 'idle_expires_at', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('orders', 'tracking_token', 'TEXT');
   ensureColumn('orders', 'idempotency_key', 'TEXT');
+  ensureColumn('orders', 'confirmation_email_sent_at', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_admin_id ON sessions(admin_id);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_products_public ON products(show_on_website, visibility_status);');
