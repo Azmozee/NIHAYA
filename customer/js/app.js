@@ -44,6 +44,10 @@ const API = {
   inquiries: {
     create: () => `${API_BASE_URL}/public/inquiries`,
   },
+  banner: {
+    get: () => `${API_BASE_URL}/public/banner`,
+    click: () => `${API_BASE_URL}/public/banner/click`,
+  },
 };
 
 /** Resolves relative `/uploads/...` media paths returned by the shared backend. */
@@ -1973,6 +1977,38 @@ function initProductCardLinks() {
 // Homepage (index.html) — Live Featured & Popular Published Products from Shared Database
 
 async function initHomePage() {
+  // 0. Live Marketing Banner (managed from Admin Marketing page)
+  const promoBannerEl = document.getElementById("home-promo-banner");
+  if (promoBannerEl) {
+    try {
+      const banner = await apiRequest(API.banner.get());
+      if (banner && banner.active && banner.title) {
+        const titleEl = document.getElementById("home-promo-title");
+        const subEl = document.getElementById("home-promo-subtitle");
+        const ctaEl = document.getElementById("home-promo-cta");
+        if (titleEl) titleEl.textContent = banner.title;
+        if (subEl) {
+          subEl.textContent = banner.subtitle || "";
+          subEl.style.display = banner.subtitle ? "" : "none";
+        }
+        if (ctaEl) {
+          ctaEl.textContent = banner.cta || "Shop now";
+          ctaEl.addEventListener("click", () => {
+            fetch(API.banner.click(), {
+              method: "POST",
+              keepalive: true,
+            }).catch(() => {});
+          });
+        }
+        promoBannerEl.hidden = false;
+      } else {
+        promoBannerEl.hidden = true;
+      }
+    } catch {
+      promoBannerEl.hidden = true;
+    }
+  }
+
   // 1. Featured product (hero spotlight)
   const spotlight = document.getElementById("home-featured");
   if (spotlight) {

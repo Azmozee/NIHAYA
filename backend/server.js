@@ -767,6 +767,48 @@ async function handleApiRequest(req, res, parsedUrl) {
       return sendJson(req, res, 200, serializePaymentSettings(row));
     }
 
+    // Public homepage banner (increments impressions when active)
+    if (method === 'GET' && pathname === '/api/public/banner') {
+      const row = db.prepare('SELECT * FROM banner WHERE id = 1').get();
+      if (!row) return sendJson(req, res, 200, null);
+      if (row.active) {
+        const nextImpressions = (Number(row.impressions) || 0) + 1;
+        const clicks = Number(row.clicks) || 0;
+        const clickRate =
+          nextImpressions > 0 ? `${((clicks / nextImpressions) * 100).toFixed(1)}%` : '0%';
+        db.prepare(
+          'UPDATE banner SET impressions = ?, click_rate = ? WHERE id = 1'
+        ).run(nextImpressions, clickRate);
+        return sendJson(
+          req,
+          res,
+          200,
+          serializeBanner(Object.assign({}, row, { impressions: nextImpressions, click_rate: clickRate }))
+        );
+      }
+      return sendJson(req, res, 200, serializeBanner(row));
+    }
+
+    // Public homepage banner click tracker (rate-limited)
+    if (method === 'POST' && pathname === '/api/public/banner/click') {
+      verifyTrustedOrigin(req);
+      const clickLimit = checkRateLimit(`banner-click:${getClientIp(req)}`, 30, 10 * 60 * 1000);
+      if (!clickLimit.allowed) {
+        return sendJson(req, res, 429, { message: 'Too many requests.' });
+      }
+      const row = db.prepare('SELECT * FROM banner WHERE id = 1').get();
+      if (row && row.active) {
+        const impressions = Math.max(1, Number(row.impressions) || 1);
+        const nextClicks = (Number(row.clicks) || 0) + 1;
+        const clickRate = `${((nextClicks / impressions) * 100).toFixed(1)}%`;
+        db.prepare('UPDATE banner SET clicks = ?, click_rate = ? WHERE id = 1').run(
+          nextClicks,
+          clickRate
+        );
+      }
+      return sendJson(req, res, 200, { ok: true });
+    }
+
     // Customer contact inquiry submission (rate-limited)
     if (method === 'POST' && pathname === '/api/public/inquiries') {
       verifyTrustedOrigin(req);
