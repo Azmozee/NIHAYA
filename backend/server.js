@@ -194,6 +194,11 @@ function getPublicBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
+function buildOrderTrackingUrl(req, orderRow) {
+  if (!orderRow || !orderRow.id || !orderRow.tracking_token) return '';
+  return `${getPublicBaseUrl(req)}/customer/order-confirmation.html?id=${encodeURIComponent(orderRow.id)}&token=${encodeURIComponent(orderRow.tracking_token)}`;
+}
+
 function getAllowedCorsOrigin(req) {
   const origin = req.headers.origin;
   if (!origin || typeof origin !== 'string') return null;
@@ -1262,13 +1267,11 @@ async function handleApiRequest(req, res, parsedUrl) {
       });
 
       const fullOrder = serializeOrder(createdRow);
-      const statusApiUrl = createdRow.tracking_token
-        ? `${getPublicBaseUrl(req)}/api/public/orders/${encodeURIComponent(createdRow.id)}?token=${encodeURIComponent(createdRow.tracking_token)}`
-        : '';
+      const trackingUrl = buildOrderTrackingUrl(req, createdRow);
 
       // Send at most one confirmation email per order (guarded by confirmation_email_sent_at)
       if (!createdRow.confirmation_email_sent_at) {
-        sendOrderConfirmationEmail({ order: fullOrder, statusApiUrl })
+        sendOrderConfirmationEmail({ order: fullOrder, trackingUrl })
           .then((result) => {
             db.prepare('UPDATE orders SET confirmation_email_sent_at = ? WHERE id = ? AND confirmation_email_sent_at IS NULL').run(
               new Date().toISOString(),
@@ -1868,9 +1871,13 @@ async function handleApiRequest(req, res, parsedUrl) {
         new Date().toISOString(),
         id
       );
-      const updatedOrder = serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id));
+      const updatedRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      const updatedOrder = serializeOrder(updatedRow);
       if (status !== existing.status && status !== 'Pending') {
-        sendOrderStatusUpdateEmail({ order: updatedOrder }).catch((err) => {
+        sendOrderStatusUpdateEmail({
+          order: updatedOrder,
+          trackingUrl: buildOrderTrackingUrl(req, updatedRow),
+        }).catch((err) => {
           console.error('[NIHAYA Mail] Failed to send order status email:', err && err.message ? err.message : err);
         });
       }
@@ -1896,9 +1903,13 @@ async function handleApiRequest(req, res, parsedUrl) {
       db.prepare(
         'UPDATE orders SET payment_status = ?, payment_verified_at = ?, updated_at = ? WHERE id = ?'
       ).run(paymentStatus, verifiedAt, new Date().toISOString(), id);
-      const updatedOrder = serializeOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(id));
+      const updatedRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      const updatedOrder = serializeOrder(updatedRow);
       if (paymentStatus === 'Paid' && existing.payment_status !== 'Paid') {
-        sendPaymentVerifiedEmail({ order: updatedOrder }).catch((err) => {
+        sendPaymentVerifiedEmail({
+          order: updatedOrder,
+          trackingUrl: buildOrderTrackingUrl(req, updatedRow),
+        }).catch((err) => {
           console.error('[NIHAYA Mail] Failed to send payment verified email:', err && err.message ? err.message : err);
         });
       }
