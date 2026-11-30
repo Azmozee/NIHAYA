@@ -1039,6 +1039,10 @@ ol {
   gap: 12px;
 }
 
+.payment-grid--single {
+  grid-template-columns: 1fr;
+}
+
 .payment-option {
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -1086,10 +1090,21 @@ ol {
   background: var(--color-white);
 }
 
+.payment-option__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .payment-option__label {
   font-size: 15px;
   font-weight: 500;
   color: var(--color-text-dark);
+}
+
+.payment-option__sub {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
 }
 
 /* Proof of Payment Upload */

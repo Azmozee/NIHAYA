@@ -233,25 +233,18 @@
               <!-- Payment Method -->
               <div class="checkout-section">
                 <h2 class="checkout-section__title">Payment method</h2>
-                <div class="payment-grid">
+                <div class="payment-grid payment-grid--single">
                   <div
                     class="payment-option payment-option--selected"
-                    data-payment="gcash"
+                    data-payment="qrph"
                   >
                     <div class="payment-option__radio"></div>
-                    <span class="payment-option__label">GCash</span>
-                  </div>
-                  <div class="payment-option" data-payment="maya">
-                    <div class="payment-option__radio"></div>
-                    <span class="payment-option__label">Maya</span>
-                  </div>
-                  <div class="payment-option" data-payment="paypal">
-                    <div class="payment-option__radio"></div>
-                    <span class="payment-option__label">PayPal</span>
-                  </div>
-                  <div class="payment-option" data-payment="gotyme">
-                    <div class="payment-option__radio"></div>
-                    <span class="payment-option__label">GoTyme</span>
+                    <div class="payment-option__text">
+                      <span class="payment-option__label">QRPh</span>
+                      <span class="payment-option__sub" id="checkout-qrph-sub"
+                        >QRPh (GCash, Maya, GoTyme &amp; PH Banks)</span
+                      >
+                    </div>
                   </div>
                 </div>
               </div>
@@ -317,7 +310,7 @@
           <!-- Title Row with Progress -->
           <div class="title-row--checkout">
             <h1 class="title-row__heading" id="payment-step-heading">
-              Pay via GCash
+              Pay via QRPh
             </h1>
             <div class="progress">
               <div class="progress__bars">
@@ -337,9 +330,9 @@
               <span class="payment-amount-banner__label"
                 >Total amount to pay (incl. ₱250 LBC shipping)</span
               >
-              <span class="payment-amount-banner__note"
-                >Send the exact amount using the QR code or account details
-                below.</span
+              <span class="payment-amount-banner__note" id="payment-step-instructions"
+                >Scan the QRPh code using GCash, Maya, GoTyme, or any
+                QRPh-supported banking app and upload your receipt.</span
               >
             </div>
             <strong class="payment-amount-banner__value" id="payment-step-total"
@@ -363,7 +356,7 @@
                 </svg>
               </div>
               <span class="payment-details-card__caption" id="payment-qr-caption"
-                >Scan GCash QR</span
+                >Scan QRPh Code</span
               >
 
               <div class="payment-details-card__info">
@@ -375,11 +368,11 @@
                     >NIHAYA Cellphone &amp; Accessories</strong
                   >
                 </div>
-                <div class="payment-details-card__row">
+                <div class="payment-details-card__row" id="payment-account-number-row">
                   <span
                     class="payment-details-card__label"
                     id="payment-number-label"
-                    >GCash Number</span
+                    >Account Number</span
                   >
                   <div class="payment-details-card__copy-row">
                     <strong
@@ -411,7 +404,7 @@
               </div>
               <p class="proof-upload__helper">
                 Upload a screenshot or receipt of your
-                <strong id="proof-payment-label">GCash</strong> payment so we
+                <strong id="proof-payment-label">QRPh</strong> payment so we
                 can verify your order.
               </p>
 

@@ -73,6 +73,7 @@
       BANNER: '/marketing/banner',
       ACCOUNT_PROFILE: '/account/profile',
       ACCOUNT_PASSWORD: '/account/password',
+      PAYMENT_SETTINGS: '/settings/payment',
     }),
   });
 
@@ -530,6 +531,14 @@
       }
       return res;
     },
+
+    async getPaymentSettings() {
+      return api().get(cfg().ENDPOINTS.PAYMENT_SETTINGS);
+    },
+
+    async updatePaymentSettings(updates) {
+      return api().put(cfg().ENDPOINTS.PAYMENT_SETTINGS, updates);
+    },
   };
 
   window.NIHAYA = window.NIHAYA || {};
@@ -621,6 +630,15 @@
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
+  function validatePaymentSettings(data) {
+    const errors = {};
+    if (isBlank(data.accountName)) errors.accountName = 'Account / merchant name is required.';
+    else if (String(data.accountName).trim().length < 2) {
+      errors.accountName = 'Account name must be at least 2 characters.';
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  }
+
   function validatePasswordChange(data) {
     const errors = {};
     if (isBlank(data.currentPassword)) errors.currentPassword = 'Current password is required.';
@@ -679,6 +697,7 @@
     validatePromotion,
     validateBanner,
     validateProfile,
+    validatePaymentSettings,
     validatePasswordChange,
     validateLogin,
     validateResetPassword,
@@ -3187,8 +3206,12 @@
     root.innerHTML = UI.loadingStateHTML('Loading account settings...');
 
     let profile = null;
+    let paymentSettings = null;
     try {
-      profile = await account.getProfile();
+      [profile, paymentSettings] = await Promise.all([
+        account.getProfile(),
+        account.getPaymentSettings(),
+      ]);
     } catch (err) {
       root.innerHTML = UI.errorStateHTML(err.message);
       root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderAccount(root));
@@ -3196,6 +3219,7 @@
     }
 
     let photo = profile?.photo || '';
+    let qrImage = paymentSettings?.qrImage || '';
     const displayName = profile?.fullName || 'Admin';
     const initial = (displayName[0] || 'A').toUpperCase();
 
@@ -3254,6 +3278,50 @@
             <button type="submit" id="acct-pw-btn" class="btn-solid btn-full" style="margin-top:4px">Update password</button>
           </form>
         </section>
+
+        <form id="acct-payment-form" class="card page-stack" style="gap:16px" novalidate>
+          <div class="row-between" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <span class="chip">Payment &amp; QRPh Settings</span>
+              <p style="margin:8px 0 0;font-size:13px;color:var(--ink-subtle)">
+                Shown on customer checkout. Works with GCash, Maya, GoTyme, and any QRPh-supported Philippine bank.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-account" style="gap:20px;align-items:start">
+            <div>
+              <label class="field-label">QRPh Code Image</label>
+              <div class="upload-dropzone" id="qrph-dropzone" style="min-height:220px"></div>
+              <p style="margin:8px 0 0;font-size:11.5px;color:var(--ink-subtle)">
+                Upload your official QRPh image (PNG, JPG, or WEBP, up to 5 MB).
+              </p>
+            </div>
+
+            <div class="page-stack" style="gap:14px">
+              <div>
+                <label class="field-label">Account / Merchant Name *</label>
+                <input name="accountName" class="figma-input" value="${UI.esc(paymentSettings?.accountName || '')}" placeholder="e.g. NIHAYA Cellphone & Accessories" />
+              </div>
+              <div>
+                <label class="field-label">Account / Reference Number</label>
+                <input name="accountNumber" class="figma-input" value="${UI.esc(paymentSettings?.accountNumber || '')}" placeholder="e.g. 0917 123 4567" />
+              </div>
+              <div>
+                <label class="field-label">Supported Apps Label</label>
+                <input name="bankOrWallet" class="figma-input" value="${UI.esc(paymentSettings?.bankOrWallet || 'QRPh (GCash, Maya, GoTyme & PH Banks)')}" placeholder="QRPh (GCash, Maya, GoTyme & PH Banks)" />
+              </div>
+              <div>
+                <label class="field-label">Checkout Instructions</label>
+                <textarea name="instructions" rows="2" class="figma-textarea" placeholder="Scan the QRPh code using GCash, Maya, GoTyme, or any PH banking app and upload your receipt.">${UI.esc(paymentSettings?.instructions || '')}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <button type="submit" id="acct-payment-save-btn" class="btn-solid">Save QRPh settings</button>
+          </div>
+        </form>
       </div>
     `;
 
@@ -3328,6 +3396,108 @@
         UI.toast('Password updated.');
       } catch (err) {
         UI.toast(err.message || 'Failed to update password.', 'error');
+      } finally {
+        UI.setButtonBusy(btn, false);
+      }
+    });
+
+    function readQrFile(file) {
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        UI.toast('Please choose a valid PNG, JPG, or WEBP image file.', 'error');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.toast('QRPh image must be 5 MB or smaller.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        qrImage = String(reader.result);
+        renderQrDropzone();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderQrDropzone() {
+      const dz = document.getElementById('qrph-dropzone');
+      if (!dz) return;
+      dz.innerHTML = qrImage
+        ? `
+          <img src="${UI.esc(UI.mediaUrl(qrImage))}" alt="QRPh preview" style="max-height:170px;border-radius:12px;object-fit:contain;background:#fff;padding:6px" />
+          <div class="upload-preview-actions">
+            <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
+              Replace QR
+              <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <button type="button" id="qrph-img-remove" class="btn-outline" style="height:32px;padding:0 14px;font-size:12.5px">Remove</button>
+          </div>
+        `
+        : `
+          <i data-lucide="qr-code" style="width:32px;height:32px;color:var(--primary)"></i>
+          <div style="font-weight:500;color:var(--primary)">Drag &amp; drop your QRPh image here</div>
+          <div style="font-size:12px;color:var(--ink-subtle)">or</div>
+          <label class="btn-solid" style="height:36px;padding:0 20px;font-size:13px;cursor:pointer">
+            Upload QRPh Image
+            <input id="qrph-img-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+          </label>
+        `;
+
+      document.getElementById('qrph-img-input')?.addEventListener('change', (e) => {
+        readQrFile(e.target.files?.[0]);
+      });
+
+      document.getElementById('qrph-img-remove')?.addEventListener('click', () => {
+        qrImage = '';
+        renderQrDropzone();
+      });
+
+      UI.refreshIcons();
+    }
+
+    const qrDropzoneEl = document.getElementById('qrph-dropzone');
+    qrDropzoneEl?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.add('drag-over');
+    });
+    qrDropzoneEl?.addEventListener('dragleave', () => qrDropzoneEl.classList.remove('drag-over'));
+    qrDropzoneEl?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      qrDropzoneEl.classList.remove('drag-over');
+      readQrFile(e.dataTransfer?.files?.[0]);
+    });
+
+    renderQrDropzone();
+
+    root.querySelector('#acct-payment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fd = new FormData(form);
+      const payload = {
+        methodLabel: 'QRPh',
+        accountName: String(fd.get('accountName') || '').trim(),
+        accountNumber: String(fd.get('accountNumber') || '').trim(),
+        bankOrWallet: String(fd.get('bankOrWallet') || '').trim(),
+        instructions: String(fd.get('instructions') || '').trim(),
+        qrImage,
+      };
+
+      const check = V.validatePaymentSettings(payload);
+      if (!check.valid) {
+        V.showFormErrors(form, check.errors);
+        return;
+      }
+      V.clearFormErrors(form);
+
+      const btn = document.getElementById('acct-payment-save-btn');
+      UI.setButtonBusy(btn, true, 'Saving...');
+      try {
+        const updated = await account.updatePaymentSettings(payload);
+        qrImage = updated?.qrImage || qrImage;
+        renderQrDropzone();
+        UI.toast('QRPh payment settings saved.');
+      } catch (err) {
+        UI.toast(err.message || 'Failed to save QRPh settings.', 'error');
       } finally {
         UI.setButtonBusy(btn, false);
       }

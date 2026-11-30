@@ -390,7 +390,7 @@ function initSchema() {
       email TEXT NOT NULL,
       phone TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
-      payment_method TEXT NOT NULL DEFAULT 'GCash',
+      payment_method TEXT NOT NULL DEFAULT 'QRPh',
       payment_status TEXT NOT NULL DEFAULT 'Payment Pending',
       payment_verified_at TEXT,
       status TEXT NOT NULL DEFAULT 'Pending',
@@ -429,6 +429,17 @@ function initSchema() {
       click_rate TEXT NOT NULL DEFAULT '0%',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS payment_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      method_label TEXT NOT NULL DEFAULT 'QRPh',
+      account_name TEXT NOT NULL DEFAULT 'NIHAYA Cellphone & Accessories',
+      account_number TEXT NOT NULL DEFAULT '',
+      bank_or_wallet TEXT NOT NULL DEFAULT 'QRPh (GCash, Maya, GoTyme & PH Banks)',
+      qr_image TEXT NOT NULL DEFAULT '',
+      instructions TEXT NOT NULL DEFAULT 'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for existing databases
@@ -463,6 +474,15 @@ function initSchema() {
     db.prepare(
       `INSERT INTO banner (id, title, subtitle, cta, active, schedule, impressions, clicks, click_rate, updated_at)
        VALUES (1, 'Welcome to NIHAYA', 'Authentic cellphones, laptops & accessories', 'Shop now', 1, 'Always on', 0, 0, '0%', ?)`
+    ).run(new Date().toISOString());
+  }
+
+  // Ensure singleton QRPh payment settings row exists
+  const paymentRow = db.prepare('SELECT id FROM payment_settings WHERE id = 1').get();
+  if (!paymentRow) {
+    db.prepare(
+      `INSERT INTO payment_settings (id, method_label, account_name, account_number, bank_or_wallet, qr_image, instructions, updated_at)
+       VALUES (1, 'QRPh', 'NIHAYA Cellphone & Accessories', '0917 123 4567', 'QRPh (GCash, Maya, GoTyme & PH Banks)', '', 'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.', ?)`
     ).run(new Date().toISOString());
   }
 
@@ -654,7 +674,7 @@ function serializeOrder(row) {
     mobile: row.phone || '',
     address: row.address || '',
     deliveryMethod: 'Delivery (LBC)',
-    paymentMethod: row.payment_method || 'GCash',
+    paymentMethod: row.payment_method || 'QRPh',
     paymentStatus: row.payment_status || 'Payment Pending',
     paymentVerifiedAt: row.payment_verified_at || null,
     status: row.status || 'Pending',
@@ -688,7 +708,7 @@ function serializePublicOrderStatus(row, includeTrackingToken = false) {
     orderNumber: `#${row.id}`,
     status: row.status || 'Pending',
     paymentStatus: row.payment_status || 'Payment Pending',
-    paymentMethod: row.payment_method || 'GCash',
+    paymentMethod: row.payment_method || 'QRPh',
     subtotal: Number(row.subtotal) || 0,
     shipping: Number(row.shipping) || 0,
     total: Number(row.total) || 0,
@@ -750,6 +770,21 @@ function serializeBanner(row) {
   };
 }
 
+function serializePaymentSettings(row) {
+  if (!row) return null;
+  return {
+    methodLabel: row.method_label || 'QRPh',
+    accountName: row.account_name || 'NIHAYA Cellphone & Accessories',
+    accountNumber: row.account_number || '',
+    bankOrWallet: row.bank_or_wallet || 'QRPh (GCash, Maya, GoTyme & PH Banks)',
+    qrImage: row.qr_image || '',
+    instructions:
+      row.instructions ||
+      'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.',
+    updatedAt: row.updated_at || '',
+  };
+}
+
 module.exports = {
   db,
   DB_PATH,
@@ -773,4 +808,5 @@ module.exports = {
   serializeCustomer,
   serializePromotion,
   serializeBanner,
+  serializePaymentSettings,
 };

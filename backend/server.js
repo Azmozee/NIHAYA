@@ -47,6 +47,7 @@ const {
   serializeCustomer,
   serializePromotion,
   serializeBanner,
+  serializePaymentSettings,
 } = require('./db');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -91,7 +92,7 @@ const PROTECTED_ADMIN_HTML = new Set([
 
 const ALLOWED_ORDER_STATUSES = new Set(['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']);
 const ALLOWED_PAYMENT_STATUSES = new Set(['Payment Pending', 'Paid']);
-const ALLOWED_PAYMENT_METHODS = new Set(['GCASH', 'MAYA', 'PAYPAL', 'GOTYME', 'GCash', 'Maya', 'PayPal', 'GoTyme']);
+const ALLOWED_PAYMENT_METHODS = new Set(['QRPH', 'QRPh', 'qrph']);
 const ALLOWED_VISIBILITY_STATUSES = new Set(['Published', 'Hidden', 'Out of Stock']);
 const ALLOWED_CATEGORY_STOCK = new Set(['In stock', 'Low stock', 'Out of stock']);
 const ALLOWED_CATEGORY_VISIBILITY = new Set(['Visible in shop', 'Hidden from shop']);
@@ -758,6 +759,11 @@ async function handleApiRequest(req, res, parsedUrl) {
       return sendJson(req, res, 200, rows.map(serializeCategory));
     }
 
+    if (method === 'GET' && pathname === '/api/public/payment-settings') {
+      const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+      return sendJson(req, res, 200, serializePaymentSettings(row));
+    }
+
     if (method === 'GET' && pathname === '/api/public/products/featured') {
       const items = queryPublicProducts(new URLSearchParams());
       if (items.length === 0) return sendJson(req, res, 200, null);
@@ -861,11 +867,11 @@ async function handleApiRequest(req, res, parsedUrl) {
         minLen: 5,
       });
       const notes = cleanText(body.notes, 500, 'Order notes');
-      const rawMethod = cleanText(body.paymentMethod || 'GCash', 30, 'Payment method', { required: true });
+      const rawMethod = cleanText(body.paymentMethod || 'QRPh', 30, 'Payment method', { required: true });
       if (!ALLOWED_PAYMENT_METHODS.has(rawMethod)) {
-        throw new HttpError(400, 'Selected payment method is not supported.');
+        throw new HttpError(400, 'Selected payment method is not supported. Please pay via QRPh.');
       }
-      const paymentMethod = rawMethod.toUpperCase();
+      const paymentMethod = 'QRPh';
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0 || rawItems.length > 50) {
@@ -1127,6 +1133,49 @@ async function handleApiRequest(req, res, parsedUrl) {
         { updated: true, csrfToken },
         { 'Set-Cookie': buildSessionCookie(req, rawSid) }
       );
+    }
+
+    // --- Admin Payment & QRPh Settings ---
+    if (pathname === '/api/settings/payment') {
+      if (method === 'GET') {
+        const auth = requireAdmin(req, res);
+        if (!auth) return;
+        const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        return sendJson(req, res, 200, serializePaymentSettings(row));
+      }
+
+      if (method === 'PUT') {
+        const auth = requireAdmin(req, res, { requireCsrf: true });
+        if (!auth) return;
+
+        const body = await readJsonBody(req);
+        const existing = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        const methodLabel = cleanText(body.methodLabel ?? existing.method_label ?? 'QRPh', 40, 'Payment method label', {
+          required: true,
+        });
+        const accountName = cleanText(body.accountName ?? existing.account_name, 120, 'Account name', {
+          required: true,
+          minLen: 2,
+        });
+        const accountNumber = cleanText(body.accountNumber ?? existing.account_number, 60, 'Account number');
+        const bankOrWallet = cleanText(body.bankOrWallet ?? existing.bank_or_wallet, 120, 'Supported apps / bank');
+        const instructions = cleanText(body.instructions ?? existing.instructions, 400, 'Payment instructions');
+        const qrImage =
+          body.qrImage !== undefined
+            ? persistUploadedFile(body.qrImage, 'qrph')
+            : existing.qr_image;
+
+        const now = new Date().toISOString();
+        db.prepare(
+          `UPDATE payment_settings
+           SET method_label = ?, account_name = ?, account_number = ?, bank_or_wallet = ?,
+               qr_image = ?, instructions = ?, updated_at = ?
+           WHERE id = 1`
+        ).run(methodLabel, accountName, accountNumber, bankOrWallet, qrImage, instructions, now);
+
+        const updated = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
+        return sendJson(req, res, 200, serializePaymentSettings(updated));
+      }
     }
 
     // --- Admin Categories CRUD ---
