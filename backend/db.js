@@ -466,6 +466,14 @@ function initSchema() {
       created_at TEXT NOT NULL,
       FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS site_visits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      visitor_hash TEXT NOT NULL,
+      visit_date TEXT NOT NULL,
+      page TEXT NOT NULL DEFAULT '/',
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for existing databases
@@ -480,6 +488,8 @@ function initSchema() {
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_admin_id ON sessions(admin_id);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_products_public ON products(show_on_website, visibility_status);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_reset_tokens_admin_id ON password_reset_tokens(admin_id);');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_site_visits_unique_day ON site_visits(visitor_hash, visit_date);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date);');
 
   // Seed default empty categories only if table is completely empty
   const catCount = db.prepare('SELECT COUNT(*) AS count FROM categories').get().count;

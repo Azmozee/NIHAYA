@@ -358,7 +358,8 @@ async function sendUsernameReminderEmail({ to, fullName, username, loginUrl }) {
   return sendMail({ to, subject, text, html });
 }
 
-async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
+async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) {
+  const orderTrackUrl = trackingUrl || statusApiUrl || '';
   const subject = `Order #${order.id} received — NIHAYA`;
   const itemsText = (order.items || [])
     .map((i) => `- ${i.name} x ${i.qty} (${formatPeso(i.price * i.qty)})`)
@@ -378,7 +379,7 @@ async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
     `Payment Method: ${order.paymentMethod}`,
     `Payment Status: ${order.paymentStatus}`,
     `Order Status: ${order.status}`,
-    statusApiUrl ? `\nLive Order Status Link: ${statusApiUrl}` : '',
+    orderTrackUrl ? `\nTrack your order: ${orderTrackUrl}` : '',
     '',
     'We will email you again once your payment is verified and your order is on its way.',
   ].join('\n');
@@ -420,6 +421,14 @@ async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
         <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})<br />
         <strong>Delivery Address:</strong> ${escapeHtml(order.address)}
       </p>
+      ${
+        orderTrackUrl
+          ? `<p style="margin:20px 0;">
+               <a href="${escapeHtml(orderTrackUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 22px;border-radius:8px;">Track Your Order</a>
+             </p>
+             <p style="font-size:12px;color:#5c7366;word-break:break-all;">Or copy this link: ${escapeHtml(orderTrackUrl)}</p>`
+          : ''
+      }
       <p>We will send another update as soon as your payment is verified and your order ships.</p>
     `
   );
@@ -427,13 +436,93 @@ async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
   return sendMail({ to: order.email, subject, text, html });
 }
 
-async function sendPaymentVerifiedEmail({ order }) {
+async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
+  const subject = `New Order #${order.id} (${formatPeso(order.total)}) — NIHAYA Admin`;
+  const itemsText = (order.items || [])
+    .map((i) => `- ${i.name} x ${i.qty} (${formatPeso(i.price * i.qty)})`)
+    .join('\n');
+
+  const text = [
+    `A new customer order has been placed on NIHAYA!`,
+    '',
+    `Order Number: #${order.id}`,
+    `Customer: ${order.customerName}`,
+    `Email: ${order.email}`,
+    `Phone: ${order.phone || 'Not provided'}`,
+    `Delivery Address: ${order.address || 'Not provided'}`,
+    order.notes ? `Notes: ${order.notes}` : '',
+    '',
+    'Items:',
+    itemsText,
+    `Subtotal: ${formatPeso(order.subtotal)}`,
+    `Shipping (LBC): ${formatPeso(order.shipping)}`,
+    `Total: ${formatPeso(order.total)}`,
+    '',
+    `Payment Method: ${order.paymentMethod}`,
+    `Payment Status: ${order.paymentStatus}`,
+    adminOrdersUrl ? `\nReview in Admin Portal: ${adminOrdersUrl}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const itemsHtml = (order.items || [])
+    .map(
+      (i) =>
+        `<tr>
+          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;">${escapeHtml(i.name)} &times; ${Number(i.qty) || 1}</td>
+          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;text-align:right;font-weight:600;">${escapeHtml(formatPeso(i.price * i.qty))}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = wrapEmailLayout(
+    `New Order #${order.id} received`,
+    `
+      <p>A new customer order was just placed in your NIHAYA store.</p>
+      <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">
+        ${itemsHtml}
+        <tr>
+          <td style="padding:6px 0;color:#5c7366;">Subtotal</td>
+          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
+        </tr>
+        <tr>
+          <td style="padding:6px 0;color:#5c7366;">Shipping (LBC)</td>
+          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
+          <td style="padding:8px 0;text-align:right;font-weight:700;font-size:15px;color:#0f6b36;">${escapeHtml(formatPeso(order.total))}</td>
+        </tr>
+      </table>
+      <p style="font-size:13px;color:#5c7366;">
+        <strong>Customer:</strong> ${escapeHtml(order.customerName)}<br />
+        <strong>Email:</strong> ${escapeHtml(order.email)}<br />
+        <strong>Mobile:</strong> ${escapeHtml(order.phone || 'Not provided')}<br />
+        <strong>Delivery Address:</strong> ${escapeHtml(order.address || 'Not provided')}<br />
+        <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})
+        ${order.notes ? `<br /><strong>Notes:</strong> ${escapeHtml(order.notes)}` : ''}
+      </p>
+      ${
+        adminOrdersUrl
+          ? `<p style="margin:20px 0;">
+               <a href="${escapeHtml(adminOrdersUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">Open Order in Admin Panel</a>
+             </p>`
+          : ''
+      }
+    `
+  );
+
+  return sendMail({ to, subject, text, html });
+}
+
+async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
   const subject = `Payment verified for Order #${order.id} — NIHAYA`;
   const text = [
     `Hi ${order.customerName},`,
     '',
     `Good news! Your ${order.paymentMethod} payment of ${formatPeso(order.total)} for Order #${order.id} has been verified.`,
     `Current Order Status: ${order.status}`,
+    trackingUrl ? `\nTrack your order: ${trackingUrl}` : '',
     '',
     'We are now preparing your items and will notify you once your order ships.',
   ].join('\n');
@@ -444,6 +533,13 @@ async function sendPaymentVerifiedEmail({ order }) {
       <p>Hi ${escapeHtml(order.customerName)},</p>
       <p>Good news! Your <strong>${escapeHtml(order.paymentMethod)}</strong> payment of <strong>${escapeHtml(formatPeso(order.total))}</strong> for Order <strong>#${escapeHtml(order.id)}</strong> has been verified.</p>
       <p style="padding:10px 14px;background:#edf7f1;border-radius:8px;color:#0f6b36;font-weight:600;">Payment Status: Paid</p>
+      ${
+        trackingUrl
+          ? `<p style="margin:20px 0;">
+               <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">Track Your Order</a>
+             </p>`
+          : ''
+      }
       <p>We are preparing your order and will notify you once it is on its way.</p>
     `
   );
@@ -451,7 +547,7 @@ async function sendPaymentVerifiedEmail({ order }) {
   return sendMail({ to: order.email, subject, text, html });
 }
 
-async function sendOrderStatusUpdateEmail({ order }) {
+async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
   const statusMessages = {
     Processing: 'Your order is now being packed and prepared at our Daet store.',
     Shipped: 'Your order has been handed over for delivery and is on its way to you.',
@@ -468,7 +564,10 @@ async function sendOrderStatusUpdateEmail({ order }) {
     detail,
     '',
     `Order Total: ${formatPeso(order.total)}`,
-  ].join('\n');
+    trackingUrl ? `\nTrack your order: ${trackingUrl}` : '',
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
 
   const html = wrapEmailLayout(
     `Order #${order.id} — ${order.status}`,
@@ -477,6 +576,13 @@ async function sendOrderStatusUpdateEmail({ order }) {
       <p>Your NIHAYA Order <strong>#${escapeHtml(order.id)}</strong> status has been updated:</p>
       <p style="padding:10px 14px;background:#f4f7f5;border-radius:8px;color:#12301f;font-weight:700;">Status: ${escapeHtml(order.status)}</p>
       <p>${escapeHtml(detail)}</p>
+      ${
+        trackingUrl
+          ? `<p style="margin:20px 0;">
+               <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">View Live Order Status</a>
+             </p>`
+          : ''
+      }
     `
   );
 
@@ -490,6 +596,7 @@ module.exports = {
   sendPasswordResetEmail,
   sendUsernameReminderEmail,
   sendOrderConfirmationEmail,
+  sendAdminNewOrderEmail,
   sendPaymentVerifiedEmail,
   sendOrderStatusUpdateEmail,
 };

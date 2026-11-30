@@ -48,6 +48,9 @@ const API = {
     get: () => `${API_BASE_URL}/public/banner`,
     click: () => `${API_BASE_URL}/public/banner/click`,
   },
+  visits: {
+    track: () => `${API_BASE_URL}/public/visit`,
+  },
 };
 
 /** Resolves relative `/uploads/...` media paths returned by the shared backend. */
@@ -1755,7 +1758,9 @@ async function submitPaymentAndOrder() {
     AppState.cart.selectedIds.clear();
     saveCart([]);
 
-    window.location.href = "order-confirmation.html";
+    window.location.href = createdOrder.trackingToken
+      ? `order-confirmation.html?id=${encodeURIComponent(createdOrder.id)}&token=${encodeURIComponent(createdOrder.trackingToken)}`
+      : "order-confirmation.html";
   } catch (err) {
     setProofError(
       err.message ||
@@ -1782,27 +1787,50 @@ function initPlaceOrder() {
 // Order Confirmation Page — Fetches live Order Status & Payment Status from shared backend
 
 async function initOrderConfirmation() {
-  const savedOrder = sessionStorage.getItem("nihaya_order");
-  if (!savedOrder) return;
+  const params = new URLSearchParams(window.location.search);
+  const urlOrderId = (params.get("id") || "").trim();
+  const urlToken = (params.get("token") || "").trim();
 
-  try {
-    const order = JSON.parse(savedOrder);
-    const numEl = document.getElementById("confirm-order-number");
-    const statusEl = document.getElementById("confirm-order-status");
-    const payStatusEl = document.getElementById("confirm-payment-status");
-    const payEl = document.getElementById("confirm-payment-method");
-    const totalEl = document.getElementById("confirm-total");
+  const savedOrderRaw = sessionStorage.getItem("nihaya_order");
+  let savedOrder = null;
+  if (savedOrderRaw) {
+    try {
+      savedOrder = JSON.parse(savedOrderRaw);
+    } catch {
+      savedOrder = null;
+    }
+  }
 
-    if (numEl) numEl.textContent = order.orderNumber || "—";
-    if (statusEl) statusEl.textContent = order.status || "Pending";
-    if (payStatusEl) payStatusEl.textContent = order.paymentStatus || "Payment Pending";
-    if (payEl) payEl.textContent = order.paymentMethod || "—";
-    if (totalEl) totalEl.textContent = order.total || "—";
+  const orderId = urlOrderId || savedOrder?.orderId || "";
+  const trackingToken = urlToken || savedOrder?.trackingToken || "";
+  if (!orderId && !savedOrder) return;
 
-    // Sync live order & payment status from the shared database using the order's secret trackingToken
-    if (order.orderId && order.trackingToken) {
+  const titleEl = document.querySelector(".confirmation__title");
+  const textEl = document.querySelector(".confirmation__text");
+  const numEl = document.getElementById("confirm-order-number");
+  const statusEl = document.getElementById("confirm-order-status");
+  const payStatusEl = document.getElementById("confirm-payment-status");
+  const payEl = document.getElementById("confirm-payment-method");
+  const totalEl = document.getElementById("confirm-total");
+
+  // Populate cached details immediately when matching sessionStorage exists
+  if (savedOrder && (!urlOrderId || savedOrder.orderId === urlOrderId)) {
+    if (numEl) numEl.textContent = savedOrder.orderNumber || "—";
+    if (statusEl) statusEl.textContent = savedOrder.status || "Pending";
+    if (payStatusEl) payStatusEl.textContent = savedOrder.paymentStatus || "Payment Pending";
+    if (payEl) payEl.textContent = savedOrder.paymentMethod || "—";
+    if (totalEl) totalEl.textContent = savedOrder.total || "—";
+  } else if (urlOrderId) {
+    if (titleEl) titleEl.textContent = "Order status";
+    if (textEl) textEl.textContent = "Loading live status for your NIHAYA order…";
+    if (numEl) numEl.textContent = `#${urlOrderId}`;
+  }
+
+  // Sync live order & payment status from the shared database using the order's secret trackingToken
+  if (orderId && trackingToken) {
+    try {
       const live = await apiRequest(
-        API.checkout.status(order.orderId, order.trackingToken),
+        API.checkout.status(orderId, trackingToken),
       );
       if (live) {
         if (numEl) numEl.textContent = live.orderNumber || `#${live.id}`;
@@ -1810,10 +1838,26 @@ async function initOrderConfirmation() {
         if (payStatusEl) payStatusEl.textContent = live.paymentStatus;
         if (payEl) payEl.textContent = live.paymentMethod;
         if (totalEl) totalEl.textContent = formatCurrency(live.total);
+        if (urlOrderId && !savedOrder) {
+          if (titleEl) titleEl.textContent = `Order ${live.orderNumber || `#${live.id}`}`;
+          if (textEl) {
+            textEl.textContent =
+              "Here is the latest live status for your NIHAYA order.";
+          }
+        }
+      }
+    } catch (err) {
+      if (!savedOrder) {
+        if (titleEl) titleEl.textContent = "Order not found";
+        if (textEl) {
+          textEl.textContent =
+            err?.message ||
+            "We could not verify this order tracking link. Please check the link from your email or contact us.";
+        }
+        if (statusEl) statusEl.textContent = "—";
+        if (payStatusEl) payStatusEl.textContent = "—";
       }
     }
-  } catch (e) {
-    // Keep cached confirmation summary if offline
   }
 }
 
@@ -2429,6 +2473,23 @@ function initContactPage() {
   });
 }
 
+// Record one deduplicated storefront visit per browser/day for Admin Dashboard analytics
+function trackStorefrontVisit() {
+  try {
+    const today = new Date().toLocaleDateString("en-CA");
+    if (sessionStorage.getItem("nihaya_visit_tracked") === today) return;
+    sessionStorage.setItem("nihaya_visit_tracked", today);
+    fetch(API.visits.track(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: window.location.pathname || "/" }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // ignore storage or network errors
+  }
+}
+
 // Initialization (guarded against accidental duplicate initialization)
 let nihayaCustomerInitialized = false;
 
@@ -2437,6 +2498,7 @@ document.addEventListener("DOMContentLoaded", () => {
   nihayaCustomerInitialized = true;
   initNavigation();
   updateCartCount(AppState.cart.items.length);
+  trackStorefrontVisit();
 
   const page = document.body.dataset.page;
 
