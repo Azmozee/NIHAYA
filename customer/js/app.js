@@ -1286,6 +1286,10 @@ function validateField(field) {
   if (field.dataset.field === "mobile") {
     const cleaned = value.replace(/\s/g, "");
     valid = /^09\d{9}$/.test(cleaned);
+  } else if (field.dataset.field === "fullname") {
+    valid = value.length >= 2;
+  } else if (field.dataset.field === "address") {
+    valid = value.length >= 5;
   } else {
     valid = value.length > 0;
   }

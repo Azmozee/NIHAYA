@@ -641,7 +641,9 @@
   function validateProfile(data) {
     const errors = {};
     if (isBlank(data.fullName)) errors.fullName = 'Full name is required.';
+    else if (String(data.fullName).trim().length < 2) errors.fullName = 'Full name must be at least 2 characters.';
     if (isBlank(data.username)) errors.username = 'Username is required.';
+    else if (String(data.username).trim().length < 3) errors.username = 'Username must be at least 3 characters.';
     if (!isValidEmail(data.email)) errors.email = 'Please enter a valid email address.';
     return { valid: Object.keys(errors).length === 0, errors };
   }
@@ -659,7 +661,7 @@
     const errors = {};
     if (isBlank(data.currentPassword)) errors.currentPassword = 'Current password is required.';
     const np = String(data.newPassword || '');
-    if (np.length < 8) errors.newPassword = 'New password must be at least 8 characters.';
+    if (np.length < 10) errors.newPassword = 'New password must be at least 10 characters.';
     if (np !== String(data.confirmPassword || '')) {
       errors.confirmPassword = 'Passwords do not match.';
     }
@@ -676,7 +678,7 @@
   function validateResetPassword(data) {
     const errors = {};
     const np = String(data.newPassword || '');
-    if (np.length < 8) errors.newPassword = 'Password must be at least 8 characters.';
+    if (np.length < 10) errors.newPassword = 'Password must be at least 10 characters.';
     if (np !== String(data.confirmPassword || '')) {
       errors.confirmPassword = 'Passwords do not match.';
     }
@@ -1135,9 +1137,9 @@
                   </span>
                 </a>
                 <a href="./orders.html" class="row-between clickable-row">
-                  <span style="font-size:13.5px;color:var(--ink-dark)">Failed payments</span>
+                  <span style="font-size:13.5px;color:var(--ink-dark)">Pending payments</span>
                   <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--danger)">
-                    <span class="dot" style="background:var(--danger)"></span>${data.alerts.failedPaymentsCount}
+                    <span class="dot" style="background:var(--danger)"></span>${data.alerts.pendingPaymentsCount ?? data.alerts.failedPaymentsCount}
                   </span>
                 </a>
                 <a href="./orders.html" class="row-between clickable-row">

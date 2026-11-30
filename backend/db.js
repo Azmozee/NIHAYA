@@ -17,10 +17,12 @@ const { DatabaseSync } = require('node:sqlite');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const PRIVATE_UPLOADS_DIR = path.join(__dirname, 'private_uploads');
 const DB_PATH = path.join(DATA_DIR, 'nihaya.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(PRIVATE_UPLOADS_DIR, { recursive: true });
 
 /** Explicit safe HTTP error whose message may be returned to clients. */
 class HttpError extends Error {
@@ -220,17 +222,18 @@ function detectFileTypeByMagicBytes(buffer) {
 }
 
 /**
- * Validates and persists a base64 data-URL upload into backend/uploads/.
+ * Validates and persists a base64 data-URL upload into backend/uploads/ (public)
+ * or backend/private_uploads/ (private, e.g. payment receipts with customer PII).
  * Verifies file size (<= 5 MB), declared MIME type, AND actual binary magic bytes.
  * Never accepts SVG, HTML, JS, or executable payloads.
  */
-function persistUploadedFile(value, prefix = 'img', { allowPdf = false } = {}) {
+function persistUploadedFile(value, prefix = 'img', { allowPdf = false, isPrivate = false } = {}) {
   if (!value || typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
 
-  // Allow keeping an already-stored safe `/uploads/<safe-filename>` path
-  if (/^\/uploads\/[a-z0-9_-]+\.(png|jpg|webp|gif|pdf)$/i.test(trimmed)) {
+  // For public assets, allow keeping an already-stored safe `/uploads/<safe-filename>` path
+  if (!isPrivate && /^\/uploads\/[a-z0-9_-]+\.(png|jpg|webp|gif|pdf)$/i.test(trimmed)) {
     return trimmed;
   }
 
@@ -260,6 +263,10 @@ function persistUploadedFile(value, prefix = 'img', { allowPdf = false } = {}) {
 
   const safePrefix = String(prefix || 'img').replace(/[^a-z0-9_-]/gi, '') || 'img';
   const fileName = `${safePrefix}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${detected.ext}`;
+  if (isPrivate) {
+    fs.writeFileSync(path.join(PRIVATE_UPLOADS_DIR, fileName), buffer, { mode: 0o600 });
+    return fileName;
+  }
   fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buffer, { mode: 0o644 });
   return `/uploads/${fileName}`;
 }
@@ -450,6 +457,15 @@ function initSchema() {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      token_hash TEXT PRIMARY KEY,
+      admin_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+    );
   `);
 
   // Non-destructive column migrations for existing databases
@@ -462,6 +478,7 @@ function initSchema() {
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_admin_id ON sessions(admin_id);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_products_public ON products(show_on_website, visibility_status);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_reset_tokens_admin_id ON password_reset_tokens(admin_id);');
 
   // Seed default empty categories only if table is completely empty
   const catCount = db.prepare('SELECT COUNT(*) AS count FROM categories').get().count;
@@ -695,7 +712,7 @@ function serializeOrder(row) {
     shipping: Number(row.shipping) || 0,
     shippingFee: Number(row.shipping) || 0,
     total: Number(row.total) || 0,
-    proofOfPayment: row.proof_of_payment || '',
+    proofOfPayment: row.proof_of_payment ? `/api/orders/${encodeURIComponent(row.id)}/proof` : '',
     notes: row.notes || '',
     date: row.created_at ? row.created_at.slice(0, 10) : '',
     createdAt: row.created_at,
@@ -813,6 +830,7 @@ module.exports = {
   db,
   DB_PATH,
   UPLOADS_DIR,
+  PRIVATE_UPLOADS_DIR,
   HttpError,
   hashPassword,
   verifyPassword,

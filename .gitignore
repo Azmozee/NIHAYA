@@ -10,6 +10,7 @@ desktop.ini
 backend/.env
 backend/data/
 backend/uploads/
+backend/private_uploads/
 admin/js/local-auth.secret.js
 *.secret.js
 *.secret.json
