@@ -440,6 +440,16 @@ function initSchema() {
       instructions TEXT NOT NULL DEFAULT 'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS inquiries (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Unread',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for existing databases
@@ -785,6 +795,20 @@ function serializePaymentSettings(row) {
   };
 }
 
+function serializeInquiry(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    message: row.message,
+    status: row.status || 'Unread',
+    date: row.created_at ? row.created_at.slice(0, 10) : '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 module.exports = {
   db,
   DB_PATH,
@@ -809,4 +833,5 @@ module.exports = {
   serializePromotion,
   serializeBanner,
   serializePaymentSettings,
+  serializeInquiry,
 };

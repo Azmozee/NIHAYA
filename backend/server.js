@@ -48,6 +48,7 @@ const {
   serializePromotion,
   serializeBanner,
   serializePaymentSettings,
+  serializeInquiry,
 } = require('./db');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -97,6 +98,7 @@ const ALLOWED_VISIBILITY_STATUSES = new Set(['Published', 'Hidden', 'Out of Stoc
 const ALLOWED_CATEGORY_STOCK = new Set(['In stock', 'Low stock', 'Out of stock']);
 const ALLOWED_CATEGORY_VISIBILITY = new Set(['Visible in shop', 'Hidden from shop']);
 const ALLOWED_PROMO_STATUSES = new Set(['Active', 'Scheduled', 'Ended']);
+const ALLOWED_INQUIRY_STATUSES = new Set(['Unread', 'Read', 'Resolved']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^[0-9+\-\s()]{7,20}$/;
 
@@ -763,6 +765,36 @@ async function handleApiRequest(req, res, parsedUrl) {
     if (method === 'GET' && pathname === '/api/public/payment-settings') {
       const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
       return sendJson(req, res, 200, serializePaymentSettings(row));
+    }
+
+    // Customer contact inquiry submission (rate-limited)
+    if (method === 'POST' && pathname === '/api/public/inquiries') {
+      verifyTrustedOrigin(req);
+
+      const inqLimit = checkRateLimit(`inquiry-create:${getClientIp(req)}`, 10, 15 * 60 * 1000);
+      if (!inqLimit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many messages sent. Please wait a few minutes before trying again.' },
+          { 'Retry-After': String(inqLimit.retryAfterSec) }
+        );
+      }
+
+      const body = await readJsonBody(req);
+      const name = cleanText(body.name, 120, 'Name', { required: true, minLen: 2 });
+      const email = cleanEmail(body.email, { required: true });
+      const message = cleanText(body.message, 2000, 'Message', { required: true, minLen: 5 });
+
+      const now = new Date().toISOString();
+      const id = `INQ-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
+      db.prepare(
+        `INSERT INTO inquiries (id, name, email, message, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'Unread', ?, ?)`
+      ).run(id, name, email, message, now, now);
+
+      return sendJson(req, res, 201, { id, status: 'Unread', createdAt: now });
     }
 
     if (method === 'GET' && pathname === '/api/public/products/featured') {
@@ -1594,6 +1626,62 @@ async function handleApiRequest(req, res, parsedUrl) {
         .all(cust.email)
         .map(serializeOrder);
       return sendJson(req, res, 200, { customer: serializeCustomer(cust), orders });
+    }
+
+    // --- Admin Customer Inquiries ---
+    if (method === 'GET' && pathname === '/api/inquiries') {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const items = db
+        .prepare('SELECT * FROM inquiries ORDER BY datetime(created_at) DESC')
+        .all()
+        .map(serializeInquiry);
+
+      return sendJson(req, res, 200, {
+        items,
+        summary: {
+          totalInquiries: items.length,
+          unreadCount: items.filter((i) => i.status === 'Unread').length,
+          resolvedCount: items.filter((i) => i.status === 'Resolved').length,
+        },
+      });
+    }
+
+    const inqStatusMatch = pathname.match(/^\/api\/inquiries\/([^/]+)\/status$/);
+    if (method === 'PATCH' && inqStatusMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const id = decodeURIComponent(inqStatusMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Inquiry not found.');
+
+      const body = await readJsonBody(req);
+      const status = String(body.status || '').trim();
+      if (!ALLOWED_INQUIRY_STATUSES.has(status)) {
+        throw new HttpError(400, 'Invalid inquiry status.');
+      }
+
+      db.prepare('UPDATE inquiries SET status = ?, updated_at = ? WHERE id = ?').run(
+        status,
+        new Date().toISOString(),
+        id
+      );
+      return sendJson(req, res, 200, serializeInquiry(db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id)));
+    }
+
+    const inqIdMatch = pathname.match(/^\/api\/inquiries\/([^/]+)$/);
+    if (method === 'DELETE' && inqIdMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const id = decodeURIComponent(inqIdMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Inquiry not found.');
+
+      db.prepare('DELETE FROM inquiries WHERE id = ?').run(id);
+      return sendJson(req, res, 200, { deleted: true, id });
     }
 
     // --- Admin Marketing (Promotions & Banner) ---

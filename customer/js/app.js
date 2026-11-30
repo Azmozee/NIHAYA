@@ -41,6 +41,9 @@ const API = {
   categories: {
     list: () => `${API_BASE_URL}/public/categories`,
   },
+  inquiries: {
+    create: () => `${API_BASE_URL}/public/inquiries`,
+  },
 };
 
 /** Resolves relative `/uploads/...` media paths returned by the shared backend. */
@@ -2143,25 +2146,62 @@ function applyCategoryFromUrl() {
   }
 }
 
-// Contact Page Functions (CSP-safe form submit handler)
+// Contact Page Functions — Submits customer inquiries to the shared backend database
 function initContactPage() {
   const form =
     document.getElementById("contact-inquiry-form") ||
     document.querySelector(".inquiry-form");
   if (!form) return;
 
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = document.getElementById("contact-name")?.value.trim();
-    const email = document.getElementById("contact-email")?.value.trim();
-    const message = document.getElementById("contact-msg")?.value.trim();
-    if (!name || !email || !message) return;
+  const submitBtn = form.querySelector('button[type="submit"]');
 
-    showToast(
-      "Message sent!",
-      "Thank you for reaching out. We will get back to you shortly.",
-    );
-    form.reset();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("contact-name")?.value.trim() || "";
+    const email = document.getElementById("contact-email")?.value.trim() || "";
+    const message = document.getElementById("contact-msg")?.value.trim() || "";
+
+    if (name.length < 2) {
+      showToast("Invalid name", "Please enter at least 2 characters for your name.");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      showToast("Invalid email", "Please enter a valid email address.");
+      return;
+    }
+    if (message.length < 5) {
+      showToast("Message too short", "Please enter at least 5 characters.");
+      return;
+    }
+
+    const originalText = submitBtn?.textContent || "Send Message";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Sending...";
+    }
+
+    try {
+      await apiRequest(API.inquiries.create(), {
+        method: "POST",
+        body: JSON.stringify({ name, email, message }),
+      });
+
+      showToast(
+        "Message sent!",
+        "Thank you for reaching out. Our Daet store team will get back to you shortly.",
+      );
+      form.reset();
+    } catch (err) {
+      showToast(
+        "Unable to send message",
+        err.message || "Please try again in a moment.",
+      );
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
   });
 }
 
