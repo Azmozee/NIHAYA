@@ -48,6 +48,9 @@ const API = {
     get: () => `${API_BASE_URL}/public/banner`,
     click: () => `${API_BASE_URL}/public/banner/click`,
   },
+  visits: {
+    track: () => `${API_BASE_URL}/public/visit`,
+  },
 };
 
 /** Resolves relative `/uploads/...` media paths returned by the shared backend. */
@@ -2245,6 +2248,23 @@ function initContactPage() {
   });
 }
 
+// Record one deduplicated storefront visit per browser/day for Admin Dashboard analytics
+function trackStorefrontVisit() {
+  try {
+    const today = new Date().toLocaleDateString("en-CA");
+    if (sessionStorage.getItem("nihaya_visit_tracked") === today) return;
+    sessionStorage.setItem("nihaya_visit_tracked", today);
+    fetch(API.visits.track(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: window.location.pathname || "/" }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // ignore storage or network errors
+  }
+}
+
 // Initialization (guarded against accidental duplicate initialization)
 let nihayaCustomerInitialized = false;
 
@@ -2253,6 +2273,7 @@ document.addEventListener("DOMContentLoaded", () => {
   nihayaCustomerInitialized = true;
   initNavigation();
   updateCartCount(AppState.cart.items.length);
+  trackStorefrontVisit();
 
   const page = document.body.dataset.page;
 

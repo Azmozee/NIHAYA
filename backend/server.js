@@ -57,6 +57,7 @@ const {
   sendPasswordResetEmail,
   sendUsernameReminderEmail,
   sendOrderConfirmationEmail,
+  sendAdminNewOrderEmail,
   sendPaymentVerifiedEmail,
   sendOrderStatusUpdateEmail,
 } = require('./mailer');
@@ -149,6 +150,28 @@ function checkRateLimit(bucketKey, maxRequests, windowMs) {
 
 function getClientIp(req) {
   return String(req.socket?.remoteAddress || 'unknown');
+}
+
+function getLocalDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function recordStorefrontVisit(req, page = '/') {
+  try {
+    const visitDate = getLocalDateKey();
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 200);
+    const visitorHash = hashToken(`${getClientIp(req)}|${userAgent}`);
+    const safePage = String(page || '/').trim().slice(0, 120) || '/';
+    db.prepare(
+      `INSERT OR IGNORE INTO site_visits (visitor_hash, visit_date, page, created_at)
+       VALUES (?, ?, ?, ?)`
+    ).run(visitorHash, visitDate, safePage, new Date().toISOString());
+  } catch {
+    // Never disrupt storefront responses if visit logging fails
+  }
 }
 
 /* =========================================================
@@ -916,6 +939,19 @@ async function handleApiRequest(req, res, parsedUrl) {
       return sendJson(req, res, 200, serializePaymentSettings(row));
     }
 
+    // Public storefront visitor tracking (deduplicated per unique visitor per day)
+    if (method === 'POST' && pathname === '/api/public/visit') {
+      verifyTrustedOrigin(req);
+      const visitLimit = checkRateLimit(`visit:${getClientIp(req)}`, 60, 10 * 60 * 1000);
+      if (!visitLimit.allowed) {
+        return sendJson(req, res, 429, { message: 'Too many requests.' });
+      }
+      const body = await readJsonBody(req);
+      const page = cleanText(body.page || '/', 120, 'Page') || '/';
+      recordStorefrontVisit(req, page);
+      return sendJson(req, res, 200, { ok: true });
+    }
+
     // Public homepage banner (increments impressions when active)
     if (method === 'GET' && pathname === '/api/public/banner') {
       const row = db.prepare('SELECT * FROM banner WHERE id = 1').get();
@@ -1245,6 +1281,25 @@ async function handleApiRequest(req, res, parsedUrl) {
           .catch((err) => {
             console.error('[NIHAYA Mail] Failed to send order confirmation email:', err && err.message ? err.message : err);
           });
+
+        // Also notify the store admin of the new order
+        const adminRow = db.prepare('SELECT email FROM admins ORDER BY created_at ASC LIMIT 1').get();
+        const adminEmail =
+          (process.env.ADMIN_NOTIFY_EMAIL || '').trim() ||
+          (process.env.SMTP_USER || '').trim() ||
+          (adminRow && adminRow.email && !adminRow.email.endsWith('.local') ? adminRow.email : '');
+        if (adminEmail) {
+          const adminOrdersUrl = `${getPublicBaseUrl(req)}/admin/orders.html?search=${encodeURIComponent(createdRow.id)}`;
+          sendAdminNewOrderEmail({ to: adminEmail, order: fullOrder, adminOrdersUrl })
+            .then((result) => {
+              console.log(
+                `[NIHAYA Mail] Admin alert for Order #${createdRow.id} ${result?.delivered ? 'delivered' : 'logged'} via ${result?.mode || 'unknown'} to ${adminEmail}`
+              );
+            })
+            .catch((err) => {
+              console.error('[NIHAYA Mail] Failed to send admin new-order alert:', err && err.message ? err.message : err);
+            });
+        }
       }
 
       return sendJson(req, res, 201, serializePublicOrderStatus(createdRow, true));
@@ -1282,14 +1337,45 @@ async function handleApiRequest(req, res, parsedUrl) {
         weeklyOrders.push({ day: dayNames[d.getDay()], count });
       }
 
+      const todayDate = new Date();
+      const todayKey = getLocalDateKey(todayDate);
+      const weekStartDate = new Date(todayDate);
+      weekStartDate.setDate(weekStartDate.getDate() - 6);
+      const weekStartKey = getLocalDateKey(weekStartDate);
+      const monthStartDate = new Date(todayDate);
+      monthStartDate.setDate(monthStartDate.getDate() - 29);
+      const monthStartKey = getLocalDateKey(monthStartDate);
+
+      const perDayVisitors =
+        Number(db.prepare('SELECT COUNT(*) AS count FROM site_visits WHERE visit_date = ?').get(todayKey)?.count) || 0;
+      const perWeekVisitors =
+        Number(db.prepare('SELECT COUNT(*) AS count FROM site_visits WHERE visit_date >= ?').get(weekStartKey)?.count) || 0;
+      const perMonthVisitors =
+        Number(db.prepare('SELECT COUNT(*) AS count FROM site_visits WHERE visit_date >= ?').get(monthStartKey)?.count) || 0;
+
+      const activeOrders30d = activeOrders.filter((o) => {
+        if (!o.createdAt) return false;
+        const created = new Date(o.createdAt);
+        if (Number.isNaN(created.getTime())) return false;
+        return getLocalDateKey(created) >= monthStartKey;
+      }).length;
+
+      const rawConversion = perMonthVisitors > 0 ? Math.min(100, (activeOrders30d / perMonthVisitors) * 100) : 0;
+      const conversionRate =
+        rawConversion === 0
+          ? '0%'
+          : Number.isInteger(rawConversion)
+            ? `${rawConversion}%`
+            : `${rawConversion.toFixed(1)}%`;
+
       return sendJson(req, res, 200, {
         account: auth.admin,
         totalRevenue,
         totalOrders,
         avgOrder,
-        conversionRate: totalOrders > 0 ? '3.4%' : '0%',
+        conversionRate,
         revenueGrowthLabel: 'Live totals from shared database',
-        visitors: { perDay: 0, perWeek: 0, perMonth: 0 },
+        visitors: { perDay: perDayVisitors, perWeek: perWeekVisitors, perMonth: perMonthVisitors },
         weeklyOrders,
         recentOrders: orders.slice(0, 4),
         bestSellers: [...products].sort((a, b) => b.sales - a.sales).slice(0, 4),
@@ -2131,6 +2217,14 @@ const server = http.createServer((req, res) => {
 
   if (pathname.startsWith('/customer/')) {
     const rel = pathname.slice('/customer/'.length) || 'index.html';
+    if (req.method === 'GET' && rel.toLowerCase().endsWith('.html')) {
+      const safeRel = path.normalize(rel).replace(/^(\.\.[/\\])+/, '');
+      const customerDir = path.resolve(ROOT_DIR, 'customer');
+      const candidate = path.resolve(customerDir, safeRel);
+      if (candidate.startsWith(customerDir + path.sep) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        recordStorefrontVisit(req, `/customer/${rel}`);
+      }
+    }
     serveStaticFile(req, res, path.join(ROOT_DIR, 'customer'), rel);
     return;
   }

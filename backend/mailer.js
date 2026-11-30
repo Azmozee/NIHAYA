@@ -427,6 +427,85 @@ async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
   return sendMail({ to: order.email, subject, text, html });
 }
 
+async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
+  const subject = `New Order #${order.id} (${formatPeso(order.total)}) — NIHAYA Admin`;
+  const itemsText = (order.items || [])
+    .map((i) => `- ${i.name} x ${i.qty} (${formatPeso(i.price * i.qty)})`)
+    .join('\n');
+
+  const text = [
+    `A new customer order has been placed on NIHAYA!`,
+    '',
+    `Order Number: #${order.id}`,
+    `Customer: ${order.customerName}`,
+    `Email: ${order.email}`,
+    `Phone: ${order.phone || 'Not provided'}`,
+    `Delivery Address: ${order.address || 'Not provided'}`,
+    order.notes ? `Notes: ${order.notes}` : '',
+    '',
+    'Items:',
+    itemsText,
+    `Subtotal: ${formatPeso(order.subtotal)}`,
+    `Shipping (LBC): ${formatPeso(order.shipping)}`,
+    `Total: ${formatPeso(order.total)}`,
+    '',
+    `Payment Method: ${order.paymentMethod}`,
+    `Payment Status: ${order.paymentStatus}`,
+    adminOrdersUrl ? `\nReview in Admin Portal: ${adminOrdersUrl}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const itemsHtml = (order.items || [])
+    .map(
+      (i) =>
+        `<tr>
+          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;">${escapeHtml(i.name)} &times; ${Number(i.qty) || 1}</td>
+          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;text-align:right;font-weight:600;">${escapeHtml(formatPeso(i.price * i.qty))}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = wrapEmailLayout(
+    `New Order #${order.id} received`,
+    `
+      <p>A new customer order was just placed in your NIHAYA store.</p>
+      <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">
+        ${itemsHtml}
+        <tr>
+          <td style="padding:6px 0;color:#5c7366;">Subtotal</td>
+          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
+        </tr>
+        <tr>
+          <td style="padding:6px 0;color:#5c7366;">Shipping (LBC)</td>
+          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
+          <td style="padding:8px 0;text-align:right;font-weight:700;font-size:15px;color:#0f6b36;">${escapeHtml(formatPeso(order.total))}</td>
+        </tr>
+      </table>
+      <p style="font-size:13px;color:#5c7366;">
+        <strong>Customer:</strong> ${escapeHtml(order.customerName)}<br />
+        <strong>Email:</strong> ${escapeHtml(order.email)}<br />
+        <strong>Mobile:</strong> ${escapeHtml(order.phone || 'Not provided')}<br />
+        <strong>Delivery Address:</strong> ${escapeHtml(order.address || 'Not provided')}<br />
+        <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})
+        ${order.notes ? `<br /><strong>Notes:</strong> ${escapeHtml(order.notes)}` : ''}
+      </p>
+      ${
+        adminOrdersUrl
+          ? `<p style="margin:20px 0;">
+               <a href="${escapeHtml(adminOrdersUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">Open Order in Admin Panel</a>
+             </p>`
+          : ''
+      }
+    `
+  );
+
+  return sendMail({ to, subject, text, html });
+}
+
 async function sendPaymentVerifiedEmail({ order }) {
   const subject = `Payment verified for Order #${order.id} — NIHAYA`;
   const text = [
@@ -490,6 +569,7 @@ module.exports = {
   sendPasswordResetEmail,
   sendUsernameReminderEmail,
   sendOrderConfirmationEmail,
+  sendAdminNewOrderEmail,
   sendPaymentVerifiedEmail,
   sendOrderStatusUpdateEmail,
 };
