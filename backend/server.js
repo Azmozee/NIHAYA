@@ -53,6 +53,7 @@ const {
 } = require('./db');
 
 const {
+  getMailStatusSummary,
   sendPasswordResetEmail,
   sendUsernameReminderEmail,
   sendOrderConfirmationEmail,
@@ -1228,9 +1229,23 @@ async function handleApiRequest(req, res, parsedUrl) {
       const statusApiUrl = createdRow.tracking_token
         ? `${getPublicBaseUrl(req)}/api/public/orders/${encodeURIComponent(createdRow.id)}?token=${encodeURIComponent(createdRow.tracking_token)}`
         : '';
-      sendOrderConfirmationEmail({ order: fullOrder, statusApiUrl }).catch((err) => {
-        console.error('[NIHAYA Mail] Failed to send order confirmation email:', err && err.message ? err.message : err);
-      });
+
+      // Send at most one confirmation email per order (guarded by confirmation_email_sent_at)
+      if (!createdRow.confirmation_email_sent_at) {
+        sendOrderConfirmationEmail({ order: fullOrder, statusApiUrl })
+          .then((result) => {
+            db.prepare('UPDATE orders SET confirmation_email_sent_at = ? WHERE id = ? AND confirmation_email_sent_at IS NULL').run(
+              new Date().toISOString(),
+              createdRow.id
+            );
+            console.log(
+              `[NIHAYA Mail] Order #${createdRow.id} confirmation email ${result?.delivered ? 'delivered' : 'logged'} via ${result?.mode || 'unknown'} to ${fullOrder.email}`
+            );
+          })
+          .catch((err) => {
+            console.error('[NIHAYA Mail] Failed to send order confirmation email:', err && err.message ? err.message : err);
+          });
+      }
 
       return sendJson(req, res, 201, serializePublicOrderStatus(createdRow, true));
     }
@@ -2129,7 +2144,8 @@ const onListen = () => {
   console.log(`\nNIHAYA Secure Shared Backend Server running at http://${displayHost}:${PORT}`);
   console.log(`  Customer Website : http://${displayHost}:${PORT}/customer/`);
   console.log(`  Admin Dashboard  : http://${displayHost}:${PORT}/admin/`);
-  console.log(`  Shared API       : http://${displayHost}:${PORT}/api\n`);
+  console.log(`  Shared API       : http://${displayHost}:${PORT}/api`);
+  console.log(`  Mail Transport   : ${getMailStatusSummary()}\n`);
 };
 
 if (HOST) {

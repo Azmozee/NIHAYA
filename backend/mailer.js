@@ -47,12 +47,32 @@ function getMailConfig() {
 
 function extractEmailAddress(headerValue) {
   const str = String(headerValue || '').trim();
-  const match = str.match(/<([^>]+)>/);
-  return (match ? match[1] : str).trim();
+  const angleMatch = str.match(/<([^<>\s]+@[^<>\s]+)>/);
+  if (angleMatch) return angleMatch[1].trim();
+  const bareMatch = str.match(/[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/);
+  return (bareMatch ? bareMatch[0] : str).trim();
 }
 
 function sanitizeHeaderValue(value) {
   return String(value || '').replace(/[\r\n]+/g, ' ').trim();
+}
+
+/** Ensures From/To header follows RFC 5322 format (`Display Name <user@domain>` or `user@domain`). */
+function formatAddressHeader(headerValue) {
+  const clean = sanitizeHeaderValue(headerValue);
+  const email = extractEmailAddress(clean);
+  if (!email) return clean;
+  if (clean.includes(`<${email}>`)) return clean;
+  const displayName = clean.replace(email, '').replace(/[<>"]/g, '').trim();
+  return displayName ? `${displayName} <${email}>` : email;
+}
+
+/** Returns a safe, non-sensitive description of the active mail transport for server startup logs. */
+function getMailStatusSummary() {
+  const cfg = getMailConfig();
+  if (cfg.mode === 'resend') return `Resend API (${extractEmailAddress(cfg.from)})`;
+  if (cfg.mode === 'smtp') return `SMTP (${cfg.smtpHost}:${cfg.smtpPort}, tls=${cfg.smtpSecure ? 'implicit' : 'starttls'})`;
+  return 'Console preview (no SMTP/Resend configured)';
 }
 
 /** Sends email via Resend's REST API using Node's built-in fetch. */
@@ -84,13 +104,17 @@ async function sendViaResend(cfg, { to, subject, text, html }) {
 function buildMimeMessage({ from, to, subject, text, html }) {
   const boundary = `nihaya_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const date = new Date().toUTCString();
+  const fromEmail = extractEmailAddress(from);
+  const domain = (fromEmail.split('@')[1] || 'nihaya.local').replace(/[^a-z0-9.-]/gi, '');
+  const messageId = `<${Date.now()}.${Math.random().toString(36).slice(2, 10)}@${domain}>`;
   const encodedSubject = `=?UTF-8?B?${Buffer.from(sanitizeHeaderValue(subject), 'utf8').toString('base64')}?=`;
 
   const headers = [
-    `From: ${sanitizeHeaderValue(from)}`,
-    `To: ${sanitizeHeaderValue(to)}`,
+    `From: ${formatAddressHeader(from)}`,
+    `To: ${formatAddressHeader(to)}`,
     `Subject: ${encodedSubject}`,
     `Date: ${date}`,
+    `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ].join('\r\n');
@@ -141,6 +165,9 @@ function sendViaSmtp(cfg, { to, subject, text, html }) {
     const attachSocketListeners = (sock) => {
       sock.setTimeout(timeoutMs, () => finish(new Error('SMTP connection timed out.')));
       sock.on('error', (err) => finish(err));
+      sock.on('close', () => {
+        if (!settled) finish(new Error('SMTP connection closed before completing delivery.'));
+      });
       sock.on('data', (chunk) => {
         buffer += chunk.toString('utf8');
         while (lineWaiter) {
@@ -387,6 +414,9 @@ async function sendOrderConfirmationEmail({ order, statusApiUrl }) {
         </tr>
       </table>
       <p style="font-size:13px;color:#5c7366;">
+        <strong>Order Number:</strong> #${escapeHtml(order.id)}<br />
+        <strong>Order Date:</strong> ${escapeHtml(order.date || new Date().toISOString().slice(0, 10))}<br />
+        <strong>Order Status:</strong> ${escapeHtml(order.status)}<br />
         <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})<br />
         <strong>Delivery Address:</strong> ${escapeHtml(order.address)}
       </p>
@@ -455,6 +485,7 @@ async function sendOrderStatusUpdateEmail({ order }) {
 
 module.exports = {
   getMailConfig,
+  getMailStatusSummary,
   sendMail,
   sendPasswordResetEmail,
   sendUsernameReminderEmail,
