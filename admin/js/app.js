@@ -1111,9 +1111,9 @@
                     : data.recentOrders
                         .map(
                           (o) => `
-                          <div class="row-between clickable-row" data-dash-order="${UI.esc(o.id)}">
-                            <span style="font-size:13.5px;font-weight:500">#${UI.esc(o.id)} &middot; ${UI.esc(o.customerName)}</span>
-                            <div style="display:flex;align-items:center;gap:14px">
+                          <div class="row-between clickable-row dash-order-row" data-dash-order="${UI.esc(o.id)}">
+                            <span class="dash-order-label" style="font-size:13.5px;font-weight:500">#${UI.esc(o.id)} &middot; ${UI.esc(o.customerName)}</span>
+                            <div class="dash-order-meta">
                               <span class="price-green" style="font-size:13.5px">${UI.formatPeso(o.total)}</span>
                               ${UI.statusPill(o.status)}
                             </div>
@@ -1910,7 +1910,7 @@
                 </div>
               </div>
 
-              <div class="row-between" style="padding:4px 0">
+              <div class="row-between" style="padding:4px 0;flex-wrap:wrap;gap:8px">
                 <span style="font-size:13px;color:var(--ink-muted)">Feature on homepage</span>
                 <div style="display:flex;align-items:center;gap:10px">
                   <button type="button" id="ap-featured-toggle" class="toggle-switch ${featured ? 'on' : ''}">
@@ -1921,12 +1921,12 @@
               </div>
 
               <div style="border-top:1px solid #e6f0ea;padding-top:14px">
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
                   <strong style="font-size:15px;color:var(--primary)">Specifications</strong>
                   <span id="ap-spec-chip" class="chip" style="font-size:11.5px;padding:3px 10px">${UI.esc(selectedCategory)}</span>
                 </div>
 
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div class="form-grid-2">
                   <div><label class="field-label">Brand</label><input name="brand" class="figma-input" value="${UI.esc(sp.brand || '')}" placeholder="e.g. Samsung" /></div>
                   <div><label class="field-label">Model</label><input name="model" class="figma-input" value="${UI.esc(sp.model || '')}" placeholder="e.g. Galaxy S24" /></div>
                   <div><label class="field-label">RAM</label><input name="ram" class="figma-input" value="${UI.esc(sp.ram || '')}" placeholder="e.g. 8 GB" /></div>
@@ -2004,7 +2004,7 @@
       if (!dz) return;
       dz.innerHTML = mainImage
         ? `
-          <img src="${UI.esc(UI.mediaUrl(mainImage))}" alt="Product preview" style="max-height:130px;border-radius:12px;object-fit:contain" />
+          <img src="${UI.esc(UI.mediaUrl(mainImage))}" alt="Product preview" style="max-width:100%;max-height:130px;border-radius:12px;object-fit:contain" />
           <div class="upload-preview-actions">
             <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
               Replace
@@ -2778,15 +2778,15 @@
       title: existing ? `Edit Promotion - ${existing.name}` : 'New Promotion',
       bodyHTML: `
         <form id="promo-form" class="page-stack" style="gap:14px" novalidate>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Promotion Name *</label><input name="name" class="figma-input" value="${UI.esc(existing?.name || '')}" placeholder="e.g. Holiday Sale" /></div>
             <div><label class="field-label">Coupon Code *</label><input name="code" class="figma-input" style="text-transform:uppercase" value="${UI.esc(existing?.code || '')}" placeholder="HOLIDAY20" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Discount *</label><input name="discount" class="figma-input" value="${UI.esc(existing?.discount || '')}" placeholder="20% off" /></div>
             <div><label class="field-label">Period *</label><input name="period" class="figma-input" value="${UI.esc(existing?.period || 'Nov 1 - Dec 31')}" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-grid-2">
             <div><label class="field-label">Short Headline</label><input name="subtitle" class="figma-input" value="${UI.esc(existing?.subtitle || '')}" placeholder="20% off chargers" /></div>
             <div><label class="field-label">Applies To</label><input name="scope" class="figma-input" value="${UI.esc(existing?.scope || 'all products')}" /></div>
           </div>
@@ -3452,7 +3452,7 @@
               </label>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="form-grid-2">
               <div><label class="field-label">Full Name *</label><input name="fullName" class="figma-input" value="${UI.esc(profile?.fullName || '')}" /></div>
               <div><label class="field-label">Username *</label><input name="username" class="figma-input" value="${UI.esc(profile?.username || '')}" /></div>
             </div>
@@ -3460,7 +3460,7 @@
             <div><label class="field-label">Email Address *</label><input name="email" type="email" class="figma-input" value="${UI.esc(profile?.email || '')}" /></div>
             <div><label class="field-label">Mobile Number</label><input name="mobile" class="figma-input" value="${UI.esc(profile?.mobile || '')}" /></div>
 
-            <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;flex-wrap:wrap">
               <a href="./dashboard.html" class="btn-outline">Cancel</a>
               <button type="submit" id="acct-save-btn" class="btn-solid">Save changes</button>
             </div>
@@ -3626,7 +3626,7 @@
       if (!dz) return;
       dz.innerHTML = qrImage
         ? `
-          <img src="${UI.esc(UI.mediaUrl(qrImage))}" alt="QRPh preview" style="max-height:170px;border-radius:12px;object-fit:contain;background:#fff;padding:6px" />
+          <img src="${UI.esc(UI.mediaUrl(qrImage))}" alt="QRPh preview" style="max-width:100%;max-height:170px;border-radius:12px;object-fit:contain;background:#fff;padding:6px" />
           <div class="upload-preview-actions">
             <label class="btn-solid" style="height:32px;padding:0 16px;font-size:12.5px;cursor:pointer">
               Replace QR
@@ -3937,12 +3937,22 @@
     document.body.classList.add('auth-ready');
 
     const mobileBackdrop = document.getElementById('mobile-backdrop');
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
     const profileBtn = document.getElementById('profile-btn');
     const profilePopover = document.getElementById('profile-popover');
+
+    function openMobile() {
+      shell.classList.add('mobile-open');
+      mobileBackdrop?.classList.remove('hidden');
+      document.body.classList.add('mobile-nav-open');
+      mobileMenuBtn?.setAttribute('aria-expanded', 'true');
+    }
 
     function closeMobile() {
       shell.classList.remove('mobile-open');
       mobileBackdrop?.classList.add('hidden');
+      document.body.classList.remove('mobile-nav-open');
+      mobileMenuBtn?.setAttribute('aria-expanded', 'false');
     }
 
     /** Syncs topbar admin profile name, role, and uploaded profile photo from the authenticated admin account. */
@@ -3999,15 +4009,28 @@
     }
 
     // Mobile drawer bindings
-    document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
-      shell.classList.add('mobile-open');
-      mobileBackdrop?.classList.remove('hidden');
+    mobileMenuBtn?.addEventListener('click', () => {
+      if (shell.classList.contains('mobile-open')) {
+        closeMobile();
+      } else {
+        openMobile();
+      }
     });
     document.getElementById('mobile-close-btn')?.addEventListener('click', closeMobile);
     mobileBackdrop?.addEventListener('click', closeMobile);
     document.querySelectorAll('#sidebar-nav .nav-pill').forEach((a) =>
       a.addEventListener('click', closeMobile)
     );
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && shell.classList.contains('mobile-open')) {
+        closeMobile();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1024 && shell.classList.contains('mobile-open')) {
+        closeMobile();
+      }
+    });
 
     // Profile dropdown bindings
     profileBtn?.addEventListener('click', (e) => {

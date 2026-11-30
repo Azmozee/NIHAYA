@@ -59,6 +59,11 @@ body {
   color: var(--ink-dark);
   background: linear-gradient(135deg, #e3efe7 0%, #c8ddd0 100%);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+body.mobile-nav-open {
+  overflow: hidden;
 }
 
 a {
@@ -104,6 +109,8 @@ button {
   z-index: 40;
   transition: transform 0.22s ease;
   user-select: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Nihaya Logo at Top of Left Sidebar (Logo Only, No White Box) */
@@ -165,6 +172,7 @@ button {
 /* Right Main Column */
 .main-wrap {
   min-height: 100vh;
+  min-width: 0;
   padding-left: var(--sidebar-w);
   display: flex;
   flex-direction: column;
@@ -348,6 +356,7 @@ button {
 
 .page-root {
   flex: 1;
+  min-width: 0;
   padding: 32px 64px 48px;
   max-width: 1220px;
   width: 100%;
@@ -358,6 +367,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 22px;
+  min-width: 0;
+}
+
+.page-stack > * {
+  min-width: 0;
 }
 
 /* Deep Forest Green Hero Banner */
@@ -436,6 +450,7 @@ button {
   border-radius: var(--radius-xl);
   padding: 22px 24px;
   box-shadow: var(--shadow-card);
+  min-width: 0;
 }
 
 .card-head {
@@ -513,6 +528,29 @@ button {
   display: grid;
   grid-template-columns: 1fr 1.65fr;
   gap: 28px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid-3 > *,
+.grid-dash-row1 > *,
+.grid-dash-row2 > *,
+.grid-marketing > *,
+.grid-account > *,
+.grid-add-product > *,
+.form-grid-2 > * {
+  min-width: 0;
+}
+
+.dash-order-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
 }
 
 /* Centered KPI Cards (Products, Customers, Marketing, Orders) */
@@ -828,7 +866,10 @@ button {
 
 /* Figma Data Tables */
 .table-scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table.figma-table {
@@ -1579,10 +1620,13 @@ table.figma-table tbody tr:hover {
 .figma-cust-val {
   color: var(--primary);
   text-align: right;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .figma-cust-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1672,6 +1716,7 @@ table.figma-table tbody tr:hover {
   background: #f5faf7;
   border-top: 1px solid #e8f1ec;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1856,6 +1901,7 @@ body.auth-page {
 .auth-links {
   margin-top: 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1956,6 +2002,27 @@ body.auth-page {
   display: none;
 }
 
+.mobile-menu-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--primary);
+  background: var(--surface);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mobile-menu-btn:hover {
+  background: var(--surface-mid);
+}
+
+.mobile-menu-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
 .mobile-backdrop {
   position: fixed;
   inset: 0;
@@ -1965,22 +2032,46 @@ body.auth-page {
 
 .mobile-close-btn {
   position: absolute;
-  top: 18px;
-  right: 18px;
+  top: 16px;
+  right: 16px;
   width: 36px;
   height: 36px;
   border-radius: 50%;
   color: var(--white);
+  background: rgba(255, 255, 255, 0.12);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.15s ease;
 }
 
+.mobile-close-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Small Desktop / Large Tablet Landscape */
 @media (max-width: 1180px) {
+  :root {
+    --sidebar-w: 240px;
+  }
+  .topbar {
+    padding: 0 28px;
+  }
+  .nav-pill {
+    height: 58px;
+    padding: 0 20px;
+    gap: 18px;
+    font-size: 16.5px;
+  }
   .page-root {
     padding: 24px 28px 40px;
   }
-  .grid-dash-row1,
+  .grid-dash-row1 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-dash-row1 > :last-child {
+    grid-column: 1 / -1;
+  }
   .grid-dash-row2,
   .grid-marketing,
   .grid-account,
@@ -1989,32 +2080,304 @@ body.auth-page {
   }
 }
 
-@media (max-width: 920px) {
+/* Tablet Portrait & Mobile Navigation Drawer */
+@media (max-width: 1024px) {
   .mobile-only {
     display: inline-flex;
   }
   .sidebar {
     transform: translateX(-100%);
-    padding-top: 86px;
-    width: 268px;
+    padding: 64px 18px 24px;
+    width: min(280px, 84vw);
+    box-shadow: 12px 0 36px rgba(4, 38, 18, 0.28);
   }
   .app-shell.mobile-open .sidebar {
     transform: translateX(0);
+  }
+  .sidebar-nav {
+    padding-top: 16px;
+    gap: 12px;
+  }
+  .nav-pill {
+    height: 52px;
+    padding: 0 20px;
+    gap: 16px;
+    font-size: 16px;
+  }
+  .nav-pill svg {
+    width: 22px;
+    height: 22px;
   }
   .main-wrap {
     padding-left: 0;
   }
   .topbar {
-    padding: 0 18px;
+    padding: 0 20px;
+    gap: 12px;
+  }
+  .topbar-left {
+    min-width: 0;
+    gap: 12px;
+  }
+  .topbar-title {
+    font-size: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .page-root {
-    padding: 20px 16px 36px;
+    padding: 22px 20px 40px;
   }
-  .grid-3 {
-    grid-template-columns: 1fr;
+  .hero-banner {
+    padding: 22px 24px;
+  }
+  .hero-banner h1 {
+    font-size: 30px;
+  }
+  .hero-controls {
+    width: 100%;
   }
   .hero-search {
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 0;
+  }
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .cat-add-dashed {
+    min-height: 220px;
+  }
+  table.figma-table {
+    min-width: 640px;
+  }
+  .auth-header {
+    padding: 0 24px;
+  }
+}
+
+/* Mobile Phones */
+@media (max-width: 640px) {
+  :root {
+    --header-h: 62px;
+  }
+  .topbar {
+    padding: 0 14px;
+  }
+  .topbar-title {
+    font-size: 20px;
+  }
+  .profile-trigger {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .profile-orb {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+  .profile-meta {
+    display: none;
+  }
+  .profile-popover {
+    width: min(220px, calc(100vw - 24px));
+  }
+  .page-root {
+    padding: 16px 12px 32px;
+  }
+  .page-stack {
+    gap: 16px;
+  }
+  .hero-banner {
+    padding: 18px 16px;
+    border-radius: 16px;
+    gap: 14px;
+  }
+  .hero-banner h1 {
+    font-size: 24px;
+  }
+  .hero-banner p {
+    font-size: 13px;
+  }
+  .hero-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .hero-search {
+    flex: none;
     width: 100%;
+  }
+  .hero-controls .btn-hero-green,
+  .hero-controls .btn-white {
+    width: 100%;
+  }
+  .card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .card-head {
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .grid-3,
+  .grid-dash-row1,
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .grid-dash-row1 > :last-child {
+    grid-column: auto;
+  }
+  .grid-dash-row2,
+  .grid-marketing,
+  .grid-account,
+  .grid-add-product {
+    gap: 14px;
+  }
+  .kpi-card {
+    padding: 16px;
+    gap: 8px;
+  }
+  .kpi-value {
+    font-size: 28px;
+  }
+  .rev-big {
+    font-size: 26px;
+  }
+  .mini-stats-3 {
+    gap: 6px;
+  }
+  .mini-stat-val {
+    font-size: 15px;
+  }
+  .visitors-val {
+    font-size: 20px;
+  }
+  .weekly-bars {
+    gap: 4px;
+    height: 112px;
+  }
+  .bar-num,
+  .bar-day {
+    font-size: 10.5px;
+  }
+  .dash-order-row {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .dash-order-meta {
+    gap: 8px;
+    margin-left: auto;
+  }
+  .filter-pills {
+    width: 100%;
+    gap: 6px;
+  }
+  .filter-pill {
+    padding: 5px 11px;
+    font-size: 11.5px;
+  }
+  table.figma-table th,
+  table.figma-table td {
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  .gallery-slot {
+    height: 78px;
+  }
+  .cat-add-dashed {
+    min-height: 160px;
+  }
+  .promo-row {
+    padding: 12px;
+  }
+  .modal-overlay {
+    padding: 10px;
+  }
+  .modal-box {
+    max-height: 92vh;
+    border-radius: 18px;
+  }
+  .modal-header {
+    padding: 14px 16px;
+  }
+  .modal-body {
+    padding: 16px;
+  }
+  .modal-footer {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .modal-box.modal-figma-customer .modal-body,
+  .modal-box.modal-figma-order .modal-body {
+    padding: 18px 16px;
+    max-height: 90vh;
+  }
+  .figma-cust-name {
+    font-size: 22px;
+  }
+  .figma-cust-row {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .figma-cust-actions {
+    gap: 8px;
+  }
+  .figma-cust-actions .btn-outline,
+  .figma-cust-actions .btn-solid,
+  .figma-cust-actions .btn-danger-outline {
+    padding: 10px 16px;
+    font-size: 13.5px;
+  }
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+  }
+  .toast {
+    border-radius: 14px;
+    font-size: 13px;
+    padding: 10px 14px;
+  }
+  .auth-header {
+    padding: 0 16px;
+  }
+  .topbar-logo img {
+    height: 38px;
+  }
+  .auth-main {
+    padding: 20px 12px;
+  }
+  .auth-card {
+    padding: 24px 20px;
+    border-radius: 18px;
+  }
+  .auth-card h1 {
+    font-size: 24px;
+  }
+}
+
+/* Very Small Phones */
+@media (max-width: 400px) {
+  .mini-stats-3,
+  .visitors-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mini-stat-val {
+    font-size: 14px;
+  }
+  .visitors-val {
+    font-size: 18px;
+  }
+  .figma-cust-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .figma-cust-actions > * {
+    width: 100%;
+    margin-right: 0 !important;
   }
 }
 
