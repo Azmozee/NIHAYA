@@ -140,10 +140,7 @@ const AppState = {
   checkout: {
     step: 1,
     paymentMethod: "qrph",
-<<<<<<< HEAD
-=======
     paymentSettings: null,
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
     proofOfPayment: null,
     formData: {
       email: "",
@@ -1311,44 +1308,41 @@ function validateField(field) {
   return valid;
 }
 
-<<<<<<< HEAD
-// Unified QR Ph / InstaPay payment configuration for Checkout Step 3
-const QR_PAYMENT_CONFIG = {
-  id: "qrph",
-  label: "QR Ph / InstaPay",
-  merchantName: "NIHAYA Cellphone & Accessories",
-  qrImage: "assets/images/qr-instapay.jpg",
-=======
-// Default QRPh payment details (overridden live from GET /api/public/payment-settings)
+// Default QR Ph / InstaPay payment details (overridden live from GET /api/public/payment-settings)
 const DEFAULT_QRPH_SETTINGS = {
-  methodLabel: "QRPh",
+  methodLabel: "QR Ph / InstaPay",
   accountName: "NIHAYA Cellphone & Accessories",
-  accountNumber: "0917 123 4567",
-  bankOrWallet: "QRPh (GCash, Maya, GoTyme & PH Banks)",
-  qrImage: "",
+  accountNumber: "",
+  bankOrWallet: "QR Ph · InstaPay",
+  qrImage: "assets/images/qr-instapay.jpg",
   instructions:
-    "Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.",
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
+    "Scan or save our QR code on the next step. Works with GCash, Maya, GoTyme, SeaBank, BDO, BPI, and other InstaPay apps.",
 };
 
 let paymentCountdownInterval = null;
 
-<<<<<<< HEAD
 function getCheckoutTotalText() {
   return (
     document
       .querySelector(
         "#checkout-step-2 .order-summary__total .order-summary__value",
       )
-      ?.textContent?.trim() || "₱22,730"
+      ?.textContent?.trim() || "₱0"
   );
-=======
+}
+
 function getActivePaymentSettings() {
-  return Object.assign(
-    {},
-    DEFAULT_QRPH_SETTINGS,
-    AppState.checkout.paymentSettings || {},
-  );
+  const remote = AppState.checkout.paymentSettings || {};
+  return {
+    methodLabel: remote.methodLabel || DEFAULT_QRPH_SETTINGS.methodLabel,
+    accountName: remote.accountName || DEFAULT_QRPH_SETTINGS.accountName,
+    accountNumber: remote.accountNumber || DEFAULT_QRPH_SETTINGS.accountNumber,
+    bankOrWallet: remote.bankOrWallet || DEFAULT_QRPH_SETTINGS.bankOrWallet,
+    qrImage: remote.qrImage
+      ? resolveMediaUrl(remote.qrImage)
+      : DEFAULT_QRPH_SETTINGS.qrImage,
+    instructions: remote.instructions || DEFAULT_QRPH_SETTINGS.instructions,
+  };
 }
 
 // Fetch live QRPh payment settings configured in Admin My Account
@@ -1357,60 +1351,19 @@ async function loadPaymentSettings() {
     const data = await apiRequest(API.checkout.paymentSettings());
     if (data && typeof data === "object") {
       AppState.checkout.paymentSettings = data;
+      const labelEl = document.getElementById("checkout-qrph-label");
       const subEl = document.getElementById("checkout-qrph-sub");
-      if (subEl && data.bankOrWallet) {
-        subEl.textContent = data.bankOrWallet;
+      if (labelEl && data.methodLabel) {
+        labelEl.textContent = data.methodLabel;
       }
-      renderPaymentStep();
+      if (subEl && data.instructions) {
+        subEl.textContent = data.instructions;
+      }
+      renderPaymentStep({ startTimer: false });
     }
   } catch {
     // Keep default fallback if backend is temporarily unreachable
   }
-}
-
-// Populate Step 3 with the store's live QRPh image, account details, and total
-function renderPaymentStep() {
-  const settings = getActivePaymentSettings();
-  const label = settings.methodLabel || "QRPh";
-  const totalText =
-    document.querySelector(
-      "#checkout-step-2 .order-summary__total .order-summary__value",
-    )?.textContent || "₱0";
-
-  const headingEl = document.getElementById("payment-step-heading");
-  const totalEl = document.getElementById("payment-step-total");
-  const instructionsEl = document.getElementById("payment-step-instructions");
-  const qrBoxEl = document.getElementById("payment-qr-box");
-  const qrCaptionEl = document.getElementById("payment-qr-caption");
-  const accNameEl = document.getElementById("payment-account-name");
-  const numRowEl = document.getElementById("payment-account-number-row");
-  const numLabelEl = document.getElementById("payment-number-label");
-  const accNumEl = document.getElementById("payment-account-number");
-  const proofLabelEl = document.getElementById("proof-payment-label");
-
-  if (headingEl) headingEl.textContent = `Pay via ${label}`;
-  if (totalEl) totalEl.textContent = totalText;
-  if (instructionsEl && settings.instructions) {
-    instructionsEl.textContent = settings.instructions;
-  }
-  if (qrCaptionEl) {
-    qrCaptionEl.textContent = settings.bankOrWallet || `Scan ${label} Code`;
-  }
-  if (accNameEl) accNameEl.textContent = settings.accountName;
-  if (numLabelEl) numLabelEl.textContent = "Account Number";
-  if (accNumEl) accNumEl.textContent = settings.accountNumber || "";
-  if (numRowEl) {
-    numRowEl.style.display = settings.accountNumber ? "" : "none";
-  }
-  if (proofLabelEl) proofLabelEl.textContent = label;
-
-  if (qrBoxEl) {
-    const resolvedQr = resolveMediaUrl(settings.qrImage);
-    qrBoxEl.innerHTML = resolvedQr
-      ? `<img src="${escapeHtml(resolvedQr)}" alt="${escapeHtml(label)} QR code" />`
-      : PLACEHOLDER_QR_SVG;
-  }
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
 }
 
 function startPaymentCountdown() {
@@ -1442,6 +1395,7 @@ function startPaymentCountdown() {
 
 // Save a clean downloadable QR slip PNG (falls back to raw QR image if canvas export is blocked)
 function savePaymentQRCode() {
+  const settings = getActivePaymentSettings();
   const img = document.getElementById("payment-qr-img");
   const totalText = getCheckoutTotalText();
 
@@ -1460,11 +1414,11 @@ function savePaymentQRCode() {
       ctx.fillStyle = "#12301f";
       ctx.font = "600 34px Inter, Arial, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(QR_PAYMENT_CONFIG.merchantName, w / 2, 76);
+      ctx.fillText(settings.accountName, w / 2, 76);
 
       ctx.fillStyle = "#295b53";
       ctx.font = "500 22px Inter, Arial, sans-serif";
-      ctx.fillText(QR_PAYMENT_CONFIG.label, w / 2, 114);
+      ctx.fillText(settings.methodLabel, w / 2, 114);
 
       const qrSize = 720;
       ctx.drawImage(img, (w - qrSize) / 2, 150, qrSize, qrSize);
@@ -1494,24 +1448,39 @@ function savePaymentQRCode() {
 
   const link = document.createElement("a");
   link.download = "NIHAYA-QRPh-InstaPay.jpg";
-  link.href = QR_PAYMENT_CONFIG.qrImage;
+  link.href = settings.qrImage;
   link.click();
   showToast("QR code saved", "Upload it in your e-wallet's QR scanner.");
 }
 
-// Populate Step 3 with the order total and start the payment countdown
-function renderPaymentStep() {
+// Populate Step 3 with live QRPh settings, order total, and optional payment countdown
+function renderPaymentStep({ startTimer = true } = {}) {
+  const settings = getActivePaymentSettings();
   const totalText = getCheckoutTotalText();
 
+  const headingEl = document.getElementById("payment-step-heading");
   const totalEl = document.getElementById("payment-step-total");
   const howTotalEl = document.getElementById("payment-how-total");
   const modalTotalEl = document.getElementById("qr-modal-total");
+  const accNameEl = document.getElementById("payment-account-name");
+  const qrSubEl = document.getElementById("payment-qr-sub");
+  const qrImgEl = document.getElementById("payment-qr-img");
+  const modalImgEl = document.getElementById("qr-modal-img");
+  const modalMerchantEl = document.getElementById("qr-modal-merchant");
 
+  if (headingEl) headingEl.textContent = `Pay with ${settings.methodLabel}`;
   if (totalEl) totalEl.textContent = totalText;
   if (howTotalEl) howTotalEl.textContent = totalText;
   if (modalTotalEl) modalTotalEl.textContent = totalText;
+  if (accNameEl) accNameEl.textContent = settings.accountName;
+  if (qrSubEl) qrSubEl.textContent = settings.bankOrWallet;
+  if (modalMerchantEl) modalMerchantEl.textContent = settings.accountName;
+  if (qrImgEl && settings.qrImage) qrImgEl.src = settings.qrImage;
+  if (modalImgEl && settings.qrImage) modalImgEl.src = settings.qrImage;
 
-  startPaymentCountdown();
+  if (startTimer) {
+    startPaymentCountdown();
+  }
 }
 
 // Initialize Step 3 controls (Copy amount, Save QR, Enlarge QR modal, Back, Confirm)
@@ -1528,7 +1497,6 @@ function initPaymentStep() {
   const backBtn = document.getElementById("btn-back-to-step-2");
   const confirmBtn = document.getElementById("btn-confirm-payment");
 
-<<<<<<< HEAD
   if (copyAmountBtn) {
     copyAmountBtn.addEventListener("click", () => {
       const totalText = getCheckoutTotalText();
@@ -1536,14 +1504,6 @@ function initPaymentStep() {
       navigator.clipboard?.writeText(numericAmount || totalText).catch(() => {});
       copyAmountBtn.textContent = "Copied";
       showToast("Amount copied", `${totalText} copied to clipboard.`);
-=======
-  if (copyBtn) {
-    copyBtn.addEventListener("click", () => {
-      const settings = getActivePaymentSettings();
-      if (!settings.accountNumber) return;
-      navigator.clipboard?.writeText(settings.accountNumber).catch(() => {});
-      copyBtn.textContent = "Copied!";
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
       setTimeout(() => {
         copyAmountBtn.textContent = "Copy";
       }, 1500);
@@ -1674,24 +1634,10 @@ async function submitPaymentAndOrder() {
     confirmBtn.textContent = "Submitting order...";
   }
 
-<<<<<<< HEAD
-  sessionStorage.setItem(
-    "nihaya_order",
-    JSON.stringify({
-      orderNumber: "#NHY-" + Math.floor(10000 + Math.random() * 90000),
-      paymentMethod: QR_PAYMENT_CONFIG.label,
-      proofFileName: formData.proofOfPayment?.name || "",
-      email: formData.email,
-      total: getCheckoutTotalText(),
-      date: new Date().toLocaleDateString(),
-    }),
-  );
-=======
   try {
     const selectedItems = AppState.cart.items.filter((i) => i.selected);
     const itemsToOrder =
       selectedItems.length > 0 ? selectedItems : AppState.cart.items;
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
 
     const proofDataUrl = AppState.checkout.proofOfPayment
       ? await readFileAsDataUrl(AppState.checkout.proofOfPayment)

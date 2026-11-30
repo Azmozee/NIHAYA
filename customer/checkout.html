@@ -233,7 +233,6 @@
               <!-- Payment Method -->
               <div class="checkout-section">
                 <h2 class="checkout-section__title">Payment method</h2>
-<<<<<<< HEAD
                 <div
                   class="payment-option payment-option--selected payment-option--qr"
                   data-payment="qrph"
@@ -243,8 +242,10 @@
                 >
                   <div class="payment-option__radio" aria-hidden="true"></div>
                   <div class="payment-option__body">
-                    <span class="payment-option__label">QR Ph / InstaPay</span>
-                    <span class="payment-option__desc">
+                    <span class="payment-option__label" id="checkout-qrph-label"
+                      >QR Ph / InstaPay</span
+                    >
+                    <span class="payment-option__desc" id="checkout-qrph-sub">
                       Scan or save our QR code on the next step. Works with
                       GCash, Maya, GoTyme, SeaBank, BDO, BPI, and other InstaPay
                       apps.
@@ -265,21 +266,6 @@
                     <rect x="3" y="14" width="7" height="7" rx="1" />
                     <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6" />
                   </svg>
-=======
-                <div class="payment-grid payment-grid--single">
-                  <div
-                    class="payment-option payment-option--selected"
-                    data-payment="qrph"
-                  >
-                    <div class="payment-option__radio"></div>
-                    <div class="payment-option__text">
-                      <span class="payment-option__label">QRPh</span>
-                      <span class="payment-option__sub" id="checkout-qrph-sub"
-                        >QRPh (GCash, Maya, GoTyme &amp; PH Banks)</span
-                      >
-                    </div>
-                  </div>
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
                 </div>
               </div>
             </div>
@@ -344,11 +330,7 @@
           <!-- Title Row with Progress -->
           <div class="title-row--checkout">
             <h1 class="title-row__heading" id="payment-step-heading">
-<<<<<<< HEAD
               Pay with QR Ph
-=======
-              Pay via QRPh
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
             </h1>
             <div class="progress">
               <div class="progress__bars">
@@ -377,16 +359,10 @@
                 id="payment-step-total"
                 >₱22,730</strong
               >
-<<<<<<< HEAD
               <button
                 type="button"
                 class="payment-copy-btn"
                 id="btn-copy-amount"
-=======
-              <span class="payment-amount-banner__note" id="payment-step-instructions"
-                >Scan the QRPh code using GCash, Maya, GoTyme, or any
-                QRPh-supported banking app and upload your receipt.</span
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
               >
                 Copy
               </button>
@@ -403,19 +379,16 @@
                   id="payment-account-name"
                   >NIHAYA Cellphone &amp; Accessories</strong
                 >
-                <span class="payment-qr-col__sub">QR Ph · InstaPay</span>
+                <span class="payment-qr-col__sub" id="payment-qr-sub"
+                  >QR Ph · InstaPay</span
+                >
               </div>
-<<<<<<< HEAD
 
               <button
                 type="button"
                 class="payment-qr-surface"
                 id="btn-qr-surface"
                 aria-label="Enlarge InstaPay QR code for scanning"
-=======
-              <span class="payment-details-card__caption" id="payment-qr-caption"
-                >Scan QRPh Code</span
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
               >
                 <img
                   id="payment-qr-img"
@@ -424,77 +397,12 @@
                 />
               </button>
 
-<<<<<<< HEAD
               <div class="payment-qr-actions">
                 <button
                   type="button"
                   class="btn btn--secondary payment-qr-save-btn"
                   id="btn-save-qr"
                 >
-=======
-              <div class="payment-details-card__info">
-                <div class="payment-details-card__row">
-                  <span class="payment-details-card__label">Account Name</span>
-                  <strong
-                    class="payment-details-card__value"
-                    id="payment-account-name"
-                    >NIHAYA Cellphone &amp; Accessories</strong
-                  >
-                </div>
-                <div class="payment-details-card__row" id="payment-account-number-row">
-                  <span
-                    class="payment-details-card__label"
-                    id="payment-number-label"
-                    >Account Number</span
-                  >
-                  <div class="payment-details-card__copy-row">
-                    <strong
-                      class="payment-details-card__number"
-                      id="payment-account-number"
-                      >0917 123 4567</strong
-                    >
-                    <button
-                      type="button"
-                      class="payment-copy-btn"
-                      id="btn-copy-account"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Right: Proof of Payment Upload & Confirm -->
-            <div class="checkout-section" id="proof-of-payment-section">
-              <div class="proof-upload__header">
-                <h2 class="checkout-section__title">
-                  Proof of payment <span class="proof-upload__required">*</span>
-                </h2>
-                <span class="proof-upload__hint"
-                  >PNG, JPG, WEBP, or PDF · Max 5 MB</span
-                >
-              </div>
-              <p class="proof-upload__helper">
-                Upload a screenshot or receipt of your
-                <strong id="proof-payment-label">QRPh</strong> payment so we
-                can verify your order.
-              </p>
-
-              <input
-                type="file"
-                id="proof-of-payment-input"
-                class="proof-upload__input"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
-              />
-
-              <label
-                for="proof-of-payment-input"
-                class="proof-upload__dropzone"
-                id="proof-dropzone"
-              >
-                <span class="proof-upload__icon" aria-hidden="true">
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -675,7 +583,9 @@
             <h2 class="qr-modal__title" id="qr-modal-title">
               QR Ph · InstaPay
             </h2>
-            <p class="qr-modal__sub">NIHAYA Cellphone &amp; Accessories</p>
+            <p class="qr-modal__sub" id="qr-modal-merchant">
+              NIHAYA Cellphone &amp; Accessories
+            </p>
           </div>
           <button
             type="button"
@@ -700,6 +610,7 @@
 
         <div class="qr-modal__frame">
           <img
+            id="qr-modal-img"
             src="assets/images/qr-instapay.jpg"
             alt="Enlarged NIHAYA InstaPay QR Ph payment code"
           />

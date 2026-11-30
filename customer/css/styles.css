@@ -1102,7 +1102,6 @@ ol {
   color: var(--color-text-dark);
 }
 
-<<<<<<< HEAD
 .payment-option--qr {
   align-items: flex-start;
   padding: 16px;
@@ -1134,11 +1133,11 @@ ol {
   color: var(--color-primary);
   flex-shrink: 0;
   margin-top: 2px;
-=======
+}
+
 .payment-option__sub {
   font-size: 12.5px;
   color: var(--color-text-muted);
->>>>>>> da7bf860a2fe3f092933fe9f58c775e34f9aa7d3
 }
 
 /* Proof of Payment Upload */
