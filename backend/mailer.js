@@ -10,8 +10,20 @@
 
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const net = require('node:net');
 const tls = require('node:tls');
+
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const INLINE_IMAGE_MIMES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB per inline email image
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -76,20 +88,38 @@ function getMailStatusSummary() {
 }
 
 /** Sends email via Resend's REST API using Node's built-in fetch. */
-async function sendViaResend(cfg, { to, subject, text, html }) {
+async function sendViaResend(cfg, { to, subject, text, html, attachments = [], replyTo = '', inReplyTo = '', references = '' }) {
+  const payload = {
+    from: cfg.from,
+    to: Array.isArray(to) ? to : [to],
+    subject,
+    text,
+    html,
+  };
+  if (replyTo) {
+    payload.reply_to = formatAddressHeader(replyTo);
+  }
+  const extraHeaders = {};
+  if (inReplyTo) extraHeaders['In-Reply-To'] = sanitizeHeaderValue(inReplyTo);
+  if (references) extraHeaders.References = sanitizeHeaderValue(references);
+  if (Object.keys(extraHeaders).length > 0) {
+    payload.headers = extraHeaders;
+  }
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    payload.attachments = attachments.map((att) => ({
+      filename: att.filename,
+      content: att.base64,
+      content_id: att.cid,
+    }));
+  }
+
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${cfg.resendApiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      from: cfg.from,
-      to: Array.isArray(to) ? to : [to],
-      subject,
-      text,
-      html,
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
@@ -100,46 +130,91 @@ async function sendViaResend(cfg, { to, subject, text, html }) {
   return { delivered: true, mode: 'resend' };
 }
 
-/** Builds a multipart/alternative MIME message safe for SMTP DATA transmission. */
-function buildMimeMessage({ from, to, subject, text, html }) {
-  const boundary = `nihaya_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+function wrapBase64(b64) {
+  return String(b64 || '').replace(/.{1,76}/g, '$&\r\n').trim();
+}
+
+/**
+ * Builds an RFC 5322 / RFC 2387 MIME message safe for SMTP DATA transmission.
+ * Uses `multipart/related` wrapping `multipart/alternative` + inline CID images
+ * whenever product image attachments are present so Gmail/Outlook render them reliably.
+ */
+function buildMimeMessage({ from, to, subject, text, html, attachments = [], replyTo = '', inReplyTo = '', references = '' }) {
+  const token = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const altBoundary = `nihaya_alt_${token}`;
+  const relBoundary = `nihaya_rel_${token}`;
   const date = new Date().toUTCString();
   const fromEmail = extractEmailAddress(from);
   const domain = (fromEmail.split('@')[1] || 'nihaya.local').replace(/[^a-z0-9.-]/gi, '');
   const messageId = `<${Date.now()}.${Math.random().toString(36).slice(2, 10)}@${domain}>`;
   const encodedSubject = `=?UTF-8?B?${Buffer.from(sanitizeHeaderValue(subject), 'utf8').toString('base64')}?=`;
+  const hasInline = Array.isArray(attachments) && attachments.length > 0;
 
-  const headers = [
+  const headerLines = [
     `From: ${formatAddressHeader(from)}`,
     `To: ${formatAddressHeader(to)}`,
+  ];
+  if (replyTo) headerLines.push(`Reply-To: ${formatAddressHeader(replyTo)}`);
+  if (inReplyTo) headerLines.push(`In-Reply-To: ${sanitizeHeaderValue(inReplyTo)}`);
+  if (references) headerLines.push(`References: ${sanitizeHeaderValue(references)}`);
+  headerLines.push(
     `Subject: ${encodedSubject}`,
     `Date: ${date}`,
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
-  ].join('\r\n');
+    hasInline
+      ? `Content-Type: multipart/related; type="multipart/alternative"; boundary="${relBoundary}"`
+      : `Content-Type: multipart/alternative; boundary="${altBoundary}"`
+  );
+  const headers = headerLines.join('\r\n');
 
-  const body = [
-    `--${boundary}`,
+  const altPart = [
+    `--${altBoundary}`,
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
     '',
-    Buffer.from(String(text || ''), 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trim(),
-    `--${boundary}`,
+    wrapBase64(Buffer.from(String(text || ''), 'utf8').toString('base64')),
+    `--${altBoundary}`,
     'Content-Type: text/html; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
     '',
-    Buffer.from(String(html || ''), 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trim(),
-    `--${boundary}--`,
-    '',
+    wrapBase64(Buffer.from(String(html || ''), 'utf8').toString('base64')),
+    `--${altBoundary}--`,
   ].join('\r\n');
+
+  let body;
+  if (!hasInline) {
+    body = `${altPart}\r\n`;
+  } else {
+    const inlineParts = attachments.map((att) =>
+      [
+        `--${relBoundary}`,
+        `Content-Type: ${att.contentType}; name="${sanitizeHeaderValue(att.filename)}"`,
+        'Content-Transfer-Encoding: base64',
+        `Content-ID: <${sanitizeHeaderValue(att.cid)}>`,
+        `Content-Disposition: inline; filename="${sanitizeHeaderValue(att.filename)}"`,
+        '',
+        wrapBase64(att.base64),
+      ].join('\r\n')
+    );
+
+    body = [
+      `--${relBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      '',
+      altPart,
+      ...inlineParts,
+      `--${relBoundary}--`,
+      '',
+    ].join('\r\n');
+  }
 
   // Dot-stuff lines beginning with '.' per RFC 5321
   return `${headers}\r\n\r\n${body}`.replace(/\r\n\./g, '\r\n..');
 }
 
 /** Minimal RFC 5321 SMTP client supporting implicit TLS (465) and STARTTLS (587). */
-function sendViaSmtp(cfg, { to, subject, text, html }) {
+function sendViaSmtp(cfg, { to, subject, text, html, attachments = [], replyTo = '', inReplyTo = '', references = '' }) {
   return new Promise((resolve, reject) => {
     const timeoutMs = 15000;
     let socket = cfg.smtpSecure
@@ -242,7 +317,17 @@ function sendViaSmtp(cfg, { to, subject, text, html }) {
       await sendCommand(`RCPT TO:<${envelopeTo}>`, '250');
       await sendCommand('DATA', '354');
 
-      const mime = buildMimeMessage({ from: cfg.from, to, subject, text, html });
+      const mime = buildMimeMessage({
+        from: cfg.from,
+        to,
+        subject,
+        text,
+        html,
+        attachments,
+        replyTo,
+        inReplyTo,
+        references,
+      });
       socket.write(`${mime}\r\n.\r\n`);
       const dataResp = await readResponse();
       if (!dataResp.startsWith('250')) {
@@ -261,23 +346,113 @@ function sendViaSmtp(cfg, { to, subject, text, html }) {
 }
 
 /** Sends a transactional email via Resend, SMTP, or development console fallback. */
-async function sendMail({ to, subject, text, html }) {
+async function sendMail({ to, subject, text, html, attachments = [], replyTo = '', inReplyTo = '', references = '' }) {
   const cfg = getMailConfig();
   if (cfg.mode === 'resend') {
-    return sendViaResend(cfg, { to, subject, text, html });
+    return sendViaResend(cfg, { to, subject, text, html, attachments, replyTo, inReplyTo, references });
   }
   if (cfg.mode === 'smtp') {
-    return sendViaSmtp(cfg, { to, subject, text, html });
+    return sendViaSmtp(cfg, { to, subject, text, html, attachments, replyTo, inReplyTo, references });
   }
 
   console.log('\n================ [NIHAYA MAIL - CONSOLE PREVIEW] ================');
-  console.log(`From   : ${cfg.from}`);
-  console.log(`To     : ${to}`);
-  console.log(`Subject: ${subject}`);
+  console.log(`From    : ${cfg.from}`);
+  console.log(`To      : ${to}`);
+  if (replyTo) console.log(`Reply-To: ${replyTo}`);
+  console.log(`Subject : ${subject}`);
+  if (attachments.length > 0) {
+    console.log(`Images  : ${attachments.map((a) => `${a.filename} (cid:${a.cid})`).join(', ')}`);
+  }
   console.log('-----------------------------------------------------------------');
   console.log(text);
   console.log('=================================================================\n');
   return { delivered: false, mode: 'console' };
+}
+
+/**
+ * Loads local `/uploads/...` product images from disk as inline CID attachments
+ * so product photos render reliably inside Gmail, Outlook, and Apple Mail.
+ */
+function prepareOrderItemImages(items = []) {
+  const attachments = [];
+  const srcByImagePath = new Map();
+  let counter = 0;
+
+  for (const item of items || []) {
+    const rawImg = String(item?.image || '').trim();
+    if (!rawImg || srcByImagePath.has(rawImg)) continue;
+
+    // Local uploaded product images under `/uploads/<safe-file>` -> attach inline via CID
+    const localUploadMatch = rawImg.match(/^(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)?\/?uploads\/([^/?#]+)$/i);
+    if (localUploadMatch) {
+      const safeFile = path.basename(localUploadMatch[1]);
+      const ext = path.extname(safeFile).toLowerCase();
+      const contentType = INLINE_IMAGE_MIMES[ext];
+      if (!contentType) continue;
+
+      const uploadsRoot = path.resolve(UPLOADS_DIR);
+      const fullPath = path.resolve(uploadsRoot, safeFile);
+      if (!fullPath.startsWith(uploadsRoot + path.sep)) continue;
+
+      try {
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile() || stat.size === 0 || stat.size > MAX_INLINE_IMAGE_BYTES) continue;
+        const base64 = fs.readFileSync(fullPath).toString('base64');
+        const cid = `nihaya-item-${counter}@nihaya`;
+        counter += 1;
+        attachments.push({
+          cid,
+          filename: safeFile,
+          contentType,
+          base64,
+        });
+        srcByImagePath.set(rawImg, `cid:${cid}`);
+      } catch {
+        // Ignore missing/unreadable image file and fall back to initial badge
+      }
+      continue;
+    }
+
+    // External HTTPS image URLs can be referenced directly
+    if (/^https:\/\//i.test(rawImg)) {
+      srcByImagePath.set(rawImg, rawImg);
+    }
+  }
+
+  return { attachments, srcByImagePath };
+}
+
+/** Builds email-safe HTML rows displaying each purchased product's photo, name, quantity, and subtotal. */
+function renderOrderItemsHtmlRows(items = [], srcByImagePath = new Map()) {
+  return (items || [])
+    .map((item) => {
+      const name = String(item?.name || 'Product');
+      const qty = Math.max(1, Number(item?.qty ?? item?.quantity) || 1);
+      const price = Number(item?.price) || 0;
+      const lineTotal = price * qty;
+      const rawImg = String(item?.image || '').trim();
+      const imgSrc = srcByImagePath.get(rawImg) || '';
+      const initial = (name[0] || 'P').toUpperCase();
+
+      const thumbHtml = imgSrc
+        ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(name)}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #e2ebe5;background:#f4f7f5;" />`
+        : `<div style="width:56px;height:56px;line-height:56px;text-align:center;border-radius:8px;background:#edf7f1;color:#0f6b36;font-weight:700;font-size:18px;border:1px solid #d5e8dc;">${escapeHtml(initial)}</div>`;
+
+      return `
+        <tr>
+          <td style="padding:10px 12px 10px 0;border-bottom:1px solid #eef3f0;width:56px;vertical-align:middle;">
+            ${thumbHtml}
+          </td>
+          <td style="padding:10px 8px 10px 0;border-bottom:1px solid #eef3f0;vertical-align:middle;">
+            <div style="font-weight:600;color:#12301f;font-size:14px;">${escapeHtml(name)}</div>
+            <div style="font-size:12px;color:#5c7366;margin-top:2px;">Qty: ${qty} &times; ${escapeHtml(formatPeso(price))}</div>
+          </td>
+          <td style="padding:10px 0;border-bottom:1px solid #eef3f0;text-align:right;font-weight:600;color:#0f6b36;white-space:nowrap;vertical-align:middle;">
+            ${escapeHtml(formatPeso(lineTotal))}
+          </td>
+        </tr>`;
+    })
+    .join('');
 }
 
 function wrapEmailLayout(title, bodyHtml) {
@@ -384,15 +559,8 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
     'We will email you again once your payment is verified and your order is on its way.',
   ].join('\n');
 
-  const itemsHtml = (order.items || [])
-    .map(
-      (i) =>
-        `<tr>
-          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;">${escapeHtml(i.name)} &times; ${Number(i.qty) || 1}</td>
-          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;text-align:right;font-weight:600;">${escapeHtml(formatPeso(i.price * i.qty))}</td>
-        </tr>`
-    )
-    .join('');
+  const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
+  const itemsHtml = renderOrderItemsHtmlRows(order.items, srcByImagePath);
 
   const html = wrapEmailLayout(
     `Order #${order.id} received`,
@@ -402,15 +570,15 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
       <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">
         ${itemsHtml}
         <tr>
-          <td style="padding:6px 0;color:#5c7366;">Subtotal</td>
-          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
+          <td colspan="2" style="padding:8px 0 4px;color:#5c7366;">Subtotal</td>
+          <td style="padding:8px 0 4px;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
         </tr>
         <tr>
-          <td style="padding:6px 0;color:#5c7366;">Shipping (LBC)</td>
-          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+          <td colspan="2" style="padding:4px 0;color:#5c7366;">Shipping (LBC)</td>
+          <td style="padding:4px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
         </tr>
         <tr>
-          <td style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
+          <td colspan="2" style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
           <td style="padding:8px 0;text-align:right;font-weight:700;font-size:15px;color:#0f6b36;">${escapeHtml(formatPeso(order.total))}</td>
         </tr>
       </table>
@@ -433,7 +601,7 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
     `
   );
 
-  return sendMail({ to: order.email, subject, text, html });
+  return sendMail({ to: order.email, subject, text, html, attachments });
 }
 
 async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
@@ -465,15 +633,8 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
     .filter(Boolean)
     .join('\n');
 
-  const itemsHtml = (order.items || [])
-    .map(
-      (i) =>
-        `<tr>
-          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;">${escapeHtml(i.name)} &times; ${Number(i.qty) || 1}</td>
-          <td style="padding:6px 0;border-bottom:1px solid #eef3f0;text-align:right;font-weight:600;">${escapeHtml(formatPeso(i.price * i.qty))}</td>
-        </tr>`
-    )
-    .join('');
+  const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
+  const itemsHtml = renderOrderItemsHtmlRows(order.items, srcByImagePath);
 
   const html = wrapEmailLayout(
     `New Order #${order.id} received`,
@@ -482,15 +643,15 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
       <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">
         ${itemsHtml}
         <tr>
-          <td style="padding:6px 0;color:#5c7366;">Subtotal</td>
-          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
+          <td colspan="2" style="padding:8px 0 4px;color:#5c7366;">Subtotal</td>
+          <td style="padding:8px 0 4px;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
         </tr>
         <tr>
-          <td style="padding:6px 0;color:#5c7366;">Shipping (LBC)</td>
-          <td style="padding:6px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+          <td colspan="2" style="padding:4px 0;color:#5c7366;">Shipping (LBC)</td>
+          <td style="padding:4px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
         </tr>
         <tr>
-          <td style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
+          <td colspan="2" style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
           <td style="padding:8px 0;text-align:right;font-weight:700;font-size:15px;color:#0f6b36;">${escapeHtml(formatPeso(order.total))}</td>
         </tr>
       </table>
@@ -512,7 +673,7 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
     `
   );
 
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, attachments });
 }
 
 async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
@@ -527,24 +688,29 @@ async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
     'We are now preparing your items and will notify you once your order ships.',
   ].join('\n');
 
+  const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
+  const itemsHtml = renderOrderItemsHtmlRows(order.items, srcByImagePath);
+
   const html = wrapEmailLayout(
     `Payment verified — Order #${order.id}`,
     `
       <p>Hi ${escapeHtml(order.customerName)},</p>
       <p>Good news! Your <strong>${escapeHtml(order.paymentMethod)}</strong> payment of <strong>${escapeHtml(formatPeso(order.total))}</strong> for Order <strong>#${escapeHtml(order.id)}</strong> has been verified.</p>
       <p style="padding:10px 14px;background:#edf7f1;border-radius:8px;color:#0f6b36;font-weight:600;">Payment Status: Paid</p>
+      ${itemsHtml ? `<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">${itemsHtml}</table>` : ''}
       ${
         trackingUrl
           ? `<p style="margin:20px 0;">
                <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">Track Your Order</a>
-             </p>`
+             </p>
+             <p style="font-size:12px;color:#5c7366;word-break:break-all;">Or copy this link: ${escapeHtml(trackingUrl)}</p>`
           : ''
       }
       <p>We are preparing your order and will notify you once it is on its way.</p>
     `
   );
 
-  return sendMail({ to: order.email, subject, text, html });
+  return sendMail({ to: order.email, subject, text, html, attachments });
 }
 
 async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
@@ -569,6 +735,9 @@ async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
     .filter((line) => line !== undefined)
     .join('\n');
 
+  const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
+  const itemsHtml = renderOrderItemsHtmlRows(order.items, srcByImagePath);
+
   const html = wrapEmailLayout(
     `Order #${order.id} — ${order.status}`,
     `
@@ -576,17 +745,73 @@ async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
       <p>Your NIHAYA Order <strong>#${escapeHtml(order.id)}</strong> status has been updated:</p>
       <p style="padding:10px 14px;background:#f4f7f5;border-radius:8px;color:#12301f;font-weight:700;">Status: ${escapeHtml(order.status)}</p>
       <p>${escapeHtml(detail)}</p>
+      ${itemsHtml ? `<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">${itemsHtml}</table>` : ''}
       ${
         trackingUrl
           ? `<p style="margin:20px 0;">
                <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#0f6b36;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;">View Live Order Status</a>
-             </p>`
+             </p>
+             <p style="font-size:12px;color:#5c7366;word-break:break-all;">Or copy this link: ${escapeHtml(trackingUrl)}</p>`
           : ''
       }
     `
   );
 
-  return sendMail({ to: order.email, subject, text, html });
+  return sendMail({ to: order.email, subject, text, html, attachments });
+}
+
+async function sendInquiryReplyEmail({ inquiry, subject, replyMessage, adminName = '', replyTo = '' }) {
+  const cfg = getMailConfig();
+  const safeSubject = sanitizeHeaderValue(subject) || `Re: Your inquiry to NIHAYA (#${inquiry.id})`;
+  const finalSubject = /^re:/i.test(safeSubject) ? safeSubject : `Re: ${safeSubject}`;
+  const cleanReply = String(replyMessage || '').trim();
+  const originalMsg = String(inquiry.message || '').trim();
+  const senderLabel = adminName ? `${adminName} — NIHAYA Support` : 'NIHAYA Support Team';
+  const effectiveReplyTo = replyTo || extractEmailAddress(cfg.from);
+
+  const text = [
+    `Hi ${inquiry.name || 'there'},`,
+    '',
+    cleanReply,
+    '',
+    'Best regards,',
+    senderLabel,
+    '',
+    '---',
+    `Original Inquiry (#${inquiry.id}${inquiry.date ? `, ${inquiry.date}` : ''}):`,
+    originalMsg,
+  ].join('\n');
+
+  const htmlReply = escapeHtml(cleanReply).replace(/\r?\n/g, '<br />');
+  const htmlOriginal = escapeHtml(originalMsg).replace(/\r?\n/g, '<br />');
+
+  const html = wrapEmailLayout(
+    finalSubject,
+    `
+      <p>Hi ${escapeHtml(inquiry.name || 'there')},</p>
+      <div style="margin:14px 0;color:#12301f;font-size:14px;line-height:1.65;">${htmlReply}</div>
+      <p style="margin-top:20px;color:#12301f;">
+        Best regards,<br />
+        <strong>${escapeHtml(senderLabel)}</strong>
+      </p>
+      ${
+        originalMsg
+          ? `<div style="margin-top:22px;padding:12px 14px;background:#f4f7f5;border-left:3px solid #0f6b36;border-radius:6px;font-size:12.5px;color:#5c7366;">
+               <div style="font-weight:600;color:#12301f;margin-bottom:6px;">Your original inquiry (#${escapeHtml(inquiry.id)}${inquiry.date ? ` &middot; ${escapeHtml(inquiry.date)}` : ''})</div>
+               <div>${htmlOriginal}</div>
+             </div>`
+          : ''
+      }
+    `
+  );
+
+  return sendMail({
+    to: inquiry.email,
+    subject: finalSubject,
+    text,
+    html,
+    replyTo: effectiveReplyTo,
+  });
 }
 
 module.exports = {
@@ -599,4 +824,5 @@ module.exports = {
   sendAdminNewOrderEmail,
   sendPaymentVerifiedEmail,
   sendOrderStatusUpdateEmail,
+  sendInquiryReplyEmail,
 };

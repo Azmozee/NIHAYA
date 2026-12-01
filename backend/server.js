@@ -60,6 +60,7 @@ const {
   sendAdminNewOrderEmail,
   sendPaymentVerifiedEmail,
   sendOrderStatusUpdateEmail,
+  sendInquiryReplyEmail,
 } = require('./mailer');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -2011,6 +2012,91 @@ async function handleApiRequest(req, res, parsedUrl) {
           unreadCount: items.filter((i) => i.status === 'Unread').length,
           resolvedCount: items.filter((i) => i.status === 'Resolved').length,
         },
+      });
+    }
+
+    const inqReplyMatch = pathname.match(/^\/api\/inquiries\/([^/]+)\/reply$/);
+    if (method === 'POST' && inqReplyMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const replyLimit = checkRateLimit(`inquiry-reply:${auth.admin.id}`, 20, 10 * 60 * 1000);
+      if (!replyLimit.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { message: 'Too many reply emails sent. Please wait a few minutes before sending another.' },
+          { 'Retry-After': String(replyLimit.retryAfterSec) }
+        );
+      }
+
+      const id = decodeURIComponent(inqReplyMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Inquiry not found.');
+      if (!existing.email || !EMAIL_RE.test(String(existing.email).trim())) {
+        throw new HttpError(400, 'This inquiry does not have a valid recipient email address.');
+      }
+
+      const body = await readJsonBody(req);
+      const subject = cleanText(
+        body.subject || `Re: Your inquiry to NIHAYA (#${existing.id})`,
+        180,
+        'Subject',
+        { required: true, minLen: 2 }
+      );
+      const replyMessage = cleanText(body.message, 4000, 'Reply message', {
+        required: true,
+        minLen: 2,
+      });
+      const markResolved = body.markResolved !== false;
+
+      const inquiryObj = serializeInquiry(existing);
+      const replyTo =
+        (process.env.ADMIN_NOTIFY_EMAIL || '').trim() ||
+        (process.env.SMTP_USER || '').trim() ||
+        (auth.admin.email && !auth.admin.email.endsWith('.local') ? auth.admin.email : '');
+
+      let mailResult;
+      try {
+        mailResult = await sendInquiryReplyEmail({
+          inquiry: inquiryObj,
+          subject,
+          replyMessage,
+          adminName: auth.admin.fullName || 'NIHAYA Admin',
+          replyTo,
+        });
+      } catch (mailErr) {
+        const errDetail = mailErr && mailErr.message ? mailErr.message : String(mailErr);
+        console.error(`[NIHAYA Mail] Failed to send inquiry reply for #${id} to ${existing.email}:`, errDetail);
+        return sendJson(req, res, 502, {
+          message: `Failed to send email reply via mail server: ${errDetail}`,
+        });
+      }
+
+      console.log(
+        `[NIHAYA Mail] Inquiry #${id} reply ${mailResult?.delivered ? 'delivered' : 'logged'} via ${mailResult?.mode || 'unknown'} to ${existing.email}`
+      );
+
+      const nextStatus = markResolved
+        ? 'Resolved'
+        : existing.status === 'Unread'
+          ? 'Read'
+          : existing.status;
+
+      db.prepare('UPDATE inquiries SET status = ?, updated_at = ? WHERE id = ?').run(
+        nextStatus,
+        new Date().toISOString(),
+        id
+      );
+
+      const updatedRow = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(id);
+      return sendJson(req, res, 200, {
+        sent: true,
+        delivered: Boolean(mailResult?.delivered),
+        mode: mailResult?.mode || 'unknown',
+        to: existing.email,
+        inquiry: serializeInquiry(updatedRow),
       });
     }
 
