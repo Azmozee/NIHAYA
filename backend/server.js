@@ -1118,7 +1118,18 @@ async function handleApiRequest(req, res, parsedUrl) {
         }
       }
 
-      // Strictly allowlist & validate customer fields (ignore any client-sent price/total/status/paymentStatus)
+      // Load live fulfillment & shipping settings from SQLite (server-authoritative)
+      const storeSettings = serializePaymentSettings(
+        db.prepare('SELECT * FROM payment_settings WHERE id = 1').get()
+      ) || {
+        shippingFee: 250,
+        deliveryLabel: 'Delivery (LBC)',
+        pickupEnabled: true,
+        pickupLabel: 'Store Pickup (Daet)',
+        pickupAddress: 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte',
+      };
+
+      // Strictly allowlist & validate customer fields (ignore any client-sent price/total/status/paymentStatus/shipping)
       const customerName = cleanText(body.fullName ?? body.customerName, 120, 'Full name', {
         required: true,
         minLen: 2,
@@ -1128,10 +1139,22 @@ async function handleApiRequest(req, res, parsedUrl) {
       if (!PHONE_RE.test(phone)) {
         throw new HttpError(400, 'Please enter a valid mobile number.');
       }
-      const address = cleanText(body.deliveryAddress ?? body.address, 400, 'Delivery address', {
-        required: true,
-        minLen: 5,
+
+      const rawDelivery = String(body.deliveryMethod || 'delivery').trim().toLowerCase();
+      const isPickup = rawDelivery === 'pickup' || rawDelivery === 'store_pickup' || rawDelivery.includes('pickup');
+      if (isPickup && !storeSettings.pickupEnabled) {
+        throw new HttpError(400, 'Store pickup is currently unavailable. Please select delivery.');
+      }
+
+      const deliveryMethod = isPickup ? storeSettings.pickupLabel : storeSettings.deliveryLabel;
+      const rawAddress = cleanText(body.deliveryAddress ?? body.address, 400, 'Delivery address', {
+        required: !isPickup,
+        minLen: isPickup ? 0 : 5,
       });
+      const address = isPickup
+        ? rawAddress || `Store Pickup — ${storeSettings.pickupAddress}`
+        : rawAddress;
+
       const notes = cleanText(body.notes, 500, 'Order notes');
       const rawMethod = cleanText(body.paymentMethod || 'QRPh', 30, 'Payment method', { required: true });
       if (!ALLOWED_PAYMENT_METHODS.has(rawMethod)) {
@@ -1217,7 +1240,7 @@ async function handleApiRequest(req, res, parsedUrl) {
           });
         }
 
-        const shipping = 250;
+        const shipping = isPickup ? 0 : Math.max(0, Number(storeSettings.shippingFee) || 0);
         const total = subtotal + shipping;
         const orderId = `NHY-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
         const trackingToken = crypto.randomBytes(24).toString('hex');
@@ -1226,9 +1249,9 @@ async function handleApiRequest(req, res, parsedUrl) {
         db.prepare(
           `INSERT INTO orders (
              id, tracking_token, idempotency_key, customer_name, email, phone, address,
-             payment_method, payment_status, payment_verified_at, status, items_json,
+             delivery_method, payment_method, payment_status, payment_verified_at, status, items_json,
              subtotal, shipping, total, proof_of_payment, notes, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Payment Pending', NULL, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Payment Pending', NULL, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           orderId,
           trackingToken,
@@ -1237,6 +1260,7 @@ async function handleApiRequest(req, res, parsedUrl) {
           email,
           phone,
           address,
+          deliveryMethod,
           paymentMethod,
           JSON.stringify(verifiedItems),
           subtotal,
@@ -1250,12 +1274,13 @@ async function handleApiRequest(req, res, parsedUrl) {
 
         const existingCust = db.prepare('SELECT * FROM customers WHERE LOWER(email) = LOWER(?)').get(email);
         if (existingCust) {
+          const nextCustAddress = isPickup && existingCust.address ? existingCust.address : address;
           db.prepare(
             `UPDATE customers
              SET name = ?, phone = ?, address = ?, orders_count = orders_count + 1,
                  total_spent = total_spent + ?, status = 'Active', updated_at = ?
              WHERE id = ?`
-          ).run(customerName, phone, address, total, now, existingCust.id);
+          ).run(customerName, phone, nextCustAddress, total, now, existingCust.id);
         } else {
           const custId = `CUS-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
           db.prepare(
@@ -1514,13 +1539,60 @@ async function handleApiRequest(req, res, parsedUrl) {
             ? persistUploadedFile(body.qrImage, 'qrph')
             : existing.qr_image;
 
+        const shippingFee =
+          body.shippingFee !== undefined ? Number(body.shippingFee) : Number(existing.shipping_fee ?? 250);
+        if (!Number.isFinite(shippingFee) || shippingFee < 0 || shippingFee > 100000) {
+          throw new HttpError(400, 'Shipping fee must be a valid amount between 0 and 100,000.');
+        }
+
+        const deliveryLabel = cleanText(
+          body.deliveryLabel ?? existing.delivery_label ?? 'Delivery (LBC)',
+          80,
+          'Delivery label',
+          { required: true, minLen: 2 }
+        );
+        const pickupEnabled =
+          body.pickupEnabled !== undefined ? (body.pickupEnabled ? 1 : 0) : existing.pickup_enabled ?? 1;
+        const pickupLabel = cleanText(
+          body.pickupLabel ?? existing.pickup_label ?? 'Store Pickup (Daet)',
+          80,
+          'Store pickup label',
+          { required: true, minLen: 2 }
+        );
+        const pickupAddress = cleanText(
+          body.pickupAddress ?? existing.pickup_address ?? 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte',
+          240,
+          'Pickup store address',
+          { required: true, minLen: 5 }
+        );
+        const pickupHours = cleanText(
+          body.pickupHours ?? existing.pickup_hours ?? 'Mon – Sun, 9:00 AM – 9:00 PM',
+          120,
+          'Pickup hours'
+        );
+
         const now = new Date().toISOString();
         db.prepare(
           `UPDATE payment_settings
            SET method_label = ?, account_name = ?, account_number = ?, bank_or_wallet = ?,
-               qr_image = ?, instructions = ?, updated_at = ?
+               qr_image = ?, instructions = ?, shipping_fee = ?, delivery_label = ?,
+               pickup_enabled = ?, pickup_label = ?, pickup_address = ?, pickup_hours = ?, updated_at = ?
            WHERE id = 1`
-        ).run(methodLabel, accountName, accountNumber, bankOrWallet, qrImage, instructions, now);
+        ).run(
+          methodLabel,
+          accountName,
+          accountNumber,
+          bankOrWallet,
+          qrImage,
+          instructions,
+          shippingFee,
+          deliveryLabel,
+          pickupEnabled,
+          pickupLabel,
+          pickupAddress,
+          pickupHours,
+          now
+        );
 
         const updated = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get();
         return sendJson(req, res, 200, serializePaymentSettings(updated));

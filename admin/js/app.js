@@ -661,6 +661,24 @@
     return { valid: Object.keys(errors).length === 0, errors };
   }
 
+  function validateFulfillmentSettings(data) {
+    const errors = {};
+    const fee = Number(data.shippingFee);
+    if (data.shippingFee === '' || data.shippingFee === null || !Number.isFinite(fee) || fee < 0 || fee > 100000) {
+      errors.shippingFee = 'Shipping fee must be between 0 and 100,000.';
+    }
+    if (isBlank(data.deliveryLabel) || String(data.deliveryLabel).trim().length < 2) {
+      errors.deliveryLabel = 'Delivery label must be at least 2 characters.';
+    }
+    if (isBlank(data.pickupLabel) || String(data.pickupLabel).trim().length < 2) {
+      errors.pickupLabel = 'Store pickup label must be at least 2 characters.';
+    }
+    if (isBlank(data.pickupAddress) || String(data.pickupAddress).trim().length < 5) {
+      errors.pickupAddress = 'Pickup store address must be at least 5 characters.';
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  }
+
   function validatePasswordChange(data) {
     const errors = {};
     if (isBlank(data.currentPassword)) errors.currentPassword = 'Current password is required.';
@@ -720,6 +738,7 @@
     validateBanner,
     validateProfile,
     validatePaymentSettings,
+    validateFulfillmentSettings,
     validatePasswordChange,
     validateLogin,
     validateResetPassword,
@@ -3337,7 +3356,7 @@
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Shipping fee</span>
-                <span class="figma-cust-val">${UI.formatPeso(shippingFee)}</span>
+                <span class="figma-cust-val">${shippingFee === 0 ? 'Free' : UI.formatPeso(shippingFee)}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Total</span>
@@ -3364,7 +3383,7 @@
                 <span class="figma-cust-val">${UI.esc(o.deliveryMethod || 'Delivery (LBC)')}</span>
               </div>
               <div class="figma-cust-row">
-                <span class="figma-cust-label">Address</span>
+                <span class="figma-cust-label">${String(o.deliveryMethod || '').toLowerCase().includes('pickup') ? 'Pickup location' : 'Address'}</span>
                 <span class="figma-cust-val">${UI.esc(o.address || 'Not provided')}</span>
               </div>
               <div class="figma-cust-row">
@@ -3625,6 +3644,95 @@
             <button type="submit" id="acct-payment-save-btn" class="btn-solid">Save QRPh settings</button>
           </div>
         </form>
+
+        <form id="acct-fulfillment-form" class="card page-stack" style="gap:16px" novalidate>
+          <div class="row-between" style="flex-wrap:wrap;gap:12px">
+            <div>
+              <span class="chip">Shipping &amp; Store Pickup</span>
+              <p style="margin:8px 0 0;font-size:13px;color:var(--ink-subtle)">
+                Configure your flat shipping fee and whether customers can choose free in-store pickup at checkout.
+              </p>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="font-size:13px;font-weight:600;color:var(--primary)">Enable Store Pickup (Free)</span>
+              <button
+                type="button"
+                id="acct-pickup-toggle"
+                class="toggle-switch ${paymentSettings?.pickupEnabled !== false ? 'on' : ''}"
+                role="switch"
+                aria-checked="${paymentSettings?.pickupEnabled !== false ? 'true' : 'false'}"
+                aria-label="Enable Store Pickup"
+              >
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="acct-shipping-fee">Standard Shipping Fee (PHP) *</label>
+              <input
+                id="acct-shipping-fee"
+                name="shippingFee"
+                type="number"
+                min="0"
+                max="100000"
+                step="1"
+                class="figma-input"
+                value="${UI.esc(paymentSettings?.shippingFee ?? 250)}"
+                placeholder="250"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="acct-delivery-label">Delivery Method Label *</label>
+              <input
+                id="acct-delivery-label"
+                name="deliveryLabel"
+                class="figma-input"
+                value="${UI.esc(paymentSettings?.deliveryLabel || 'Delivery (LBC)')}"
+                placeholder="e.g. Delivery (LBC)"
+              />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="acct-pickup-label">Store Pickup Label *</label>
+              <input
+                id="acct-pickup-label"
+                name="pickupLabel"
+                class="figma-input"
+                value="${UI.esc(paymentSettings?.pickupLabel || 'Store Pickup (Daet)')}"
+                placeholder="e.g. Store Pickup (Daet)"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="acct-pickup-hours">Pickup Hours</label>
+              <input
+                id="acct-pickup-hours"
+                name="pickupHours"
+                class="figma-input"
+                value="${UI.esc(paymentSettings?.pickupHours || 'Mon – Sun, 9:00 AM – 9:00 PM')}"
+                placeholder="e.g. Mon – Sun, 9:00 AM – 9:00 PM"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label" for="acct-pickup-address">Pickup Store Address *</label>
+            <input
+              id="acct-pickup-address"
+              name="pickupAddress"
+              class="figma-input"
+              value="${UI.esc(paymentSettings?.pickupAddress || 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte')}"
+              placeholder="Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte"
+            />
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px">
+            <button type="submit" id="acct-fulfillment-save-btn" class="btn-solid">Save shipping &amp; pickup</button>
+          </div>
+        </form>
       </div>
     `;
 
@@ -3801,6 +3909,46 @@
         UI.toast('QRPh payment settings saved.');
       } catch (err) {
         UI.toast(err.message || 'Failed to save QRPh settings.', 'error');
+      } finally {
+        UI.setButtonBusy(btn, false);
+      }
+    });
+
+    let pickupEnabled = paymentSettings?.pickupEnabled !== false;
+    const pickupToggleBtn = root.querySelector('#acct-pickup-toggle');
+    pickupToggleBtn?.addEventListener('click', () => {
+      pickupEnabled = !pickupEnabled;
+      pickupToggleBtn.classList.toggle('on', pickupEnabled);
+      pickupToggleBtn.setAttribute('aria-checked', String(pickupEnabled));
+    });
+
+    root.querySelector('#acct-fulfillment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fd = new FormData(form);
+      const payload = {
+        shippingFee: fd.get('shippingFee') === '' ? '' : Number(fd.get('shippingFee')),
+        deliveryLabel: String(fd.get('deliveryLabel') || '').trim(),
+        pickupEnabled,
+        pickupLabel: String(fd.get('pickupLabel') || '').trim(),
+        pickupAddress: String(fd.get('pickupAddress') || '').trim(),
+        pickupHours: String(fd.get('pickupHours') || '').trim(),
+      };
+
+      const check = V.validateFulfillmentSettings(payload);
+      if (!check.valid) {
+        V.showFormErrors(form, check.errors);
+        return;
+      }
+      V.clearFormErrors(form);
+
+      const btn = document.getElementById('acct-fulfillment-save-btn');
+      UI.setButtonBusy(btn, true, 'Saving...');
+      try {
+        await account.updatePaymentSettings(payload);
+        UI.toast('Shipping & store pickup settings saved.');
+      } catch (err) {
+        UI.toast(err.message || 'Failed to save shipping & pickup settings.', 'error');
       } finally {
         UI.setButtonBusy(btn, false);
       }

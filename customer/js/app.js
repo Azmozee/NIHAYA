@@ -139,6 +139,7 @@ const AppState = {
   },
   checkout: {
     step: 1,
+    deliveryMethod: "delivery",
     paymentMethod: "qrph",
     paymentSettings: null,
     proofOfPayment: null,
@@ -946,14 +947,26 @@ function updateOrderSummary() {
     subtotal += Number(item.price) * Number(item.quantity || 1);
   });
 
-  const shippingFee = selectedCount > 0 ? 250 : 0;
+  const settings = getActivePaymentSettings();
+  const configuredShipping = Math.max(0, Number(settings.shippingFee) || 0);
+  const shippingFee = selectedCount > 0 ? configuredShipping : 0;
   const total = subtotal + shippingFee;
 
   const subtotalEl = document.querySelector('[data-summary="subtotal"]');
   if (subtotalEl) subtotalEl.textContent = formatCurrency(subtotal);
 
+  const shippingLabelEl = document.querySelector('[data-summary="shipping-label"]');
+  if (shippingLabelEl) {
+    shippingLabelEl.textContent = settings.pickupEnabled
+      ? `Shipping (${settings.deliveryLabel})`
+      : `Shipping (${settings.deliveryLabel})`;
+  }
+
   const shippingEl = document.querySelector('[data-summary="shipping"]');
-  if (shippingEl) shippingEl.textContent = formatCurrency(shippingFee);
+  if (shippingEl) {
+    shippingEl.textContent =
+      selectedCount > 0 && shippingFee === 0 ? "Free" : formatCurrency(shippingFee);
+  }
 
   const totalEl = document.querySelector('[data-summary="total"]');
   if (totalEl) totalEl.textContent = formatCurrency(total);
@@ -1008,8 +1021,14 @@ function renderCheckoutSummary() {
     `;
   });
 
-  const shippingFee = itemsToRender.length > 0 ? 250 : 0;
+  const settings = getActivePaymentSettings();
+  const isPickup = AppState.checkout.deliveryMethod === "pickup";
+  const shippingFee = itemsToRender.length > 0 ? getActiveShippingFee() : 0;
   const total = subtotal + shippingFee;
+  const shippingLabel = isPickup
+    ? settings.pickupLabel
+    : `Shipping (${settings.deliveryLabel})`;
+  const shippingValueText = shippingFee === 0 ? "Free" : formatCurrency(shippingFee);
 
   itemsHtml += `
     <div class="divider"></div>
@@ -1018,8 +1037,8 @@ function renderCheckoutSummary() {
       <span class="order-summary__value">${formatCurrency(subtotal)}</span>
     </div>
     <div class="order-summary__row">
-      <span class="order-summary__label">Shipping Fee (LBC)</span>
-      <span class="order-summary__value">${formatCurrency(shippingFee)}</span>
+      <span class="order-summary__label">${escapeHtml(shippingLabel)}</span>
+      <span class="order-summary__value">${escapeHtml(shippingValueText)}</span>
     </div>
     <div class="divider"></div>
     <div class="order-summary__row order-summary__total">
@@ -1308,7 +1327,7 @@ function validateField(field) {
   return valid;
 }
 
-// Default QR Ph / InstaPay payment details (overridden live from GET /api/public/payment-settings)
+// Default QR Ph / InstaPay & fulfillment settings (overridden live from GET /api/public/payment-settings)
 const DEFAULT_QRPH_SETTINGS = {
   methodLabel: "QR Ph / InstaPay",
   accountName: "NIHAYA Cellphone & Accessories",
@@ -1317,6 +1336,12 @@ const DEFAULT_QRPH_SETTINGS = {
   qrImage: "assets/images/qr-instapay.jpg",
   instructions:
     "Scan or save our QR code on the next step. Works with GCash, Maya, GoTyme, SeaBank, BDO, BPI, and other InstaPay apps.",
+  shippingFee: 250,
+  deliveryLabel: "Delivery (LBC)",
+  pickupEnabled: true,
+  pickupLabel: "Store Pickup (Daet)",
+  pickupAddress: "Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte",
+  pickupHours: "Mon – Sun, 9:00 AM – 9:00 PM",
 };
 
 let paymentCountdownInterval = null;
@@ -1333,6 +1358,11 @@ function getCheckoutTotalText() {
 
 function getActivePaymentSettings() {
   const remote = AppState.checkout.paymentSettings || {};
+  const rawFee = Number(remote.shippingFee);
+  const shippingFee =
+    remote.shippingFee !== undefined && Number.isFinite(rawFee) && rawFee >= 0
+      ? rawFee
+      : DEFAULT_QRPH_SETTINGS.shippingFee;
   return {
     methodLabel: remote.methodLabel || DEFAULT_QRPH_SETTINGS.methodLabel,
     accountName: remote.accountName || DEFAULT_QRPH_SETTINGS.accountName,
@@ -1342,10 +1372,111 @@ function getActivePaymentSettings() {
       ? resolveMediaUrl(remote.qrImage)
       : DEFAULT_QRPH_SETTINGS.qrImage,
     instructions: remote.instructions || DEFAULT_QRPH_SETTINGS.instructions,
+    shippingFee,
+    deliveryLabel: remote.deliveryLabel || DEFAULT_QRPH_SETTINGS.deliveryLabel,
+    pickupEnabled:
+      remote.pickupEnabled === undefined
+        ? DEFAULT_QRPH_SETTINGS.pickupEnabled
+        : Boolean(remote.pickupEnabled),
+    pickupLabel: remote.pickupLabel || DEFAULT_QRPH_SETTINGS.pickupLabel,
+    pickupAddress: remote.pickupAddress || DEFAULT_QRPH_SETTINGS.pickupAddress,
+    pickupHours: remote.pickupHours || DEFAULT_QRPH_SETTINGS.pickupHours,
   };
 }
 
-// Fetch live QRPh payment settings configured in Admin My Account
+function getActiveShippingFee() {
+  if (AppState.checkout.deliveryMethod === "pickup") return 0;
+  const settings = getActivePaymentSettings();
+  return Math.max(0, Number(settings.shippingFee) || 0);
+}
+
+function syncDeliveryMethodUI() {
+  const settings = getActivePaymentSettings();
+  if (!settings.pickupEnabled && AppState.checkout.deliveryMethod === "pickup") {
+    AppState.checkout.deliveryMethod = "delivery";
+  }
+
+  const isPickup = AppState.checkout.deliveryMethod === "pickup";
+  const deliveryOpt = document.getElementById("fulfillment-option-delivery");
+  const pickupOpt = document.getElementById("fulfillment-option-pickup");
+  const deliveryLabelEl = document.getElementById("checkout-delivery-label");
+  const deliveryFeeBadge = document.getElementById("checkout-delivery-fee-badge");
+  const pickupLabelEl = document.getElementById("checkout-pickup-label");
+  const pickupAddrEl = document.getElementById("pickup-location-address");
+  const pickupHoursEl = document.getElementById("pickup-location-hours");
+  const addressGroup = document.getElementById("delivery-address-group");
+  const pickupCard = document.getElementById("pickup-location-card");
+  const detailsHeading = document.getElementById("checkout-details-heading");
+
+  if (deliveryLabelEl) deliveryLabelEl.textContent = settings.deliveryLabel;
+  if (deliveryFeeBadge) {
+    deliveryFeeBadge.textContent =
+      settings.shippingFee === 0 ? "FREE" : formatCurrency(settings.shippingFee);
+    deliveryFeeBadge.classList.toggle(
+      "fulfillment-option__badge--free",
+      settings.shippingFee === 0,
+    );
+  }
+  if (pickupLabelEl) pickupLabelEl.textContent = settings.pickupLabel;
+  if (pickupAddrEl) pickupAddrEl.textContent = settings.pickupAddress;
+  if (pickupHoursEl) pickupHoursEl.textContent = `Hours: ${settings.pickupHours}`;
+
+  if (pickupOpt) {
+    pickupOpt.hidden = !settings.pickupEnabled;
+    pickupOpt.style.display = settings.pickupEnabled ? "" : "none";
+  }
+
+  if (deliveryOpt) {
+    deliveryOpt.classList.toggle("payment-option--selected", !isPickup);
+    deliveryOpt.setAttribute("aria-checked", String(!isPickup));
+  }
+  if (pickupOpt) {
+    pickupOpt.classList.toggle("payment-option--selected", isPickup);
+    pickupOpt.setAttribute("aria-checked", String(isPickup));
+  }
+
+  if (addressGroup) {
+    addressGroup.style.display = isPickup ? "none" : "";
+    if (isPickup) {
+      addressGroup.classList.remove("has-error");
+    }
+  }
+  if (pickupCard) {
+    pickupCard.hidden = !isPickup;
+  }
+  if (detailsHeading) {
+    detailsHeading.textContent = isPickup ? "Pickup contact details" : "Delivery details";
+  }
+
+  renderCheckoutSummary();
+  renderPaymentStep({ startTimer: false });
+}
+
+function initDeliveryOptions() {
+  const options = document.querySelectorAll(".fulfillment-option[data-delivery]");
+  if (!options.length) return;
+
+  const selectMethod = (method) => {
+    const settings = getActivePaymentSettings();
+    if (method === "pickup" && !settings.pickupEnabled) return;
+    AppState.checkout.deliveryMethod = method === "pickup" ? "pickup" : "delivery";
+    syncDeliveryMethodUI();
+  };
+
+  options.forEach((opt) => {
+    opt.addEventListener("click", () => selectMethod(opt.dataset.delivery));
+    opt.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectMethod(opt.dataset.delivery);
+      }
+    });
+  });
+
+  syncDeliveryMethodUI();
+}
+
+// Fetch live QRPh, shipping & store pickup settings configured in Admin My Account
 async function loadPaymentSettings() {
   try {
     const data = await apiRequest(API.checkout.paymentSettings());
@@ -1359,7 +1490,11 @@ async function loadPaymentSettings() {
       if (subEl && data.instructions) {
         subEl.textContent = data.instructions;
       }
-      renderPaymentStep({ startTimer: false });
+      if (document.body.dataset.page === "cart") {
+        updateOrderSummary();
+      } else {
+        syncDeliveryMethodUI();
+      }
     }
   } catch {
     // Keep default fallback if backend is temporarily unreachable
@@ -1467,6 +1602,7 @@ function renderPaymentStep({ startTimer = true } = {}) {
   const qrImgEl = document.getElementById("payment-qr-img");
   const modalImgEl = document.getElementById("qr-modal-img");
   const modalMerchantEl = document.getElementById("qr-modal-merchant");
+  const shippingNoteEl = document.getElementById("payment-shipping-note");
 
   if (headingEl) headingEl.textContent = `Pay with ${settings.methodLabel}`;
   if (totalEl) totalEl.textContent = totalText;
@@ -1477,6 +1613,17 @@ function renderPaymentStep({ startTimer = true } = {}) {
   if (modalMerchantEl) modalMerchantEl.textContent = settings.accountName;
   if (qrImgEl && settings.qrImage) qrImgEl.src = settings.qrImage;
   if (modalImgEl && settings.qrImage) modalImgEl.src = settings.qrImage;
+  if (shippingNoteEl) {
+    if (AppState.checkout.deliveryMethod === "pickup") {
+      shippingNoteEl.textContent = `${settings.pickupLabel} (Free)`;
+    } else {
+      const fee = Math.max(0, Number(settings.shippingFee) || 0);
+      shippingNoteEl.textContent =
+        fee === 0
+          ? `${settings.deliveryLabel} (Free shipping)`
+          : `Includes ${formatCurrency(fee)} ${settings.deliveryLabel}`;
+    }
+  }
 
   if (startTimer) {
     startPaymentCountdown();
@@ -1559,11 +1706,16 @@ function initPaymentStep() {
 // Validate checkout delivery form (Step 2)
 function validateCheckoutForm() {
   let isValid = true;
+  const isPickup = AppState.checkout.deliveryMethod === "pickup";
   const requiredFields = document.querySelectorAll(
     "#checkout-step-2 [data-required]",
   );
 
   requiredFields.forEach((field) => {
+    if (isPickup && field.dataset.field === "address") {
+      field.closest(".form-group")?.classList.remove("has-error");
+      return;
+    }
     if (!validateField(field)) {
       isValid = false;
     }
@@ -1654,9 +1806,12 @@ async function submitPaymentAndOrder() {
       mobileNumber:
         document.querySelector('#checkout-step-2 [data-field="mobile"]')
           ?.value || "",
+      deliveryMethod: AppState.checkout.deliveryMethod || "delivery",
       deliveryAddress:
-        document.querySelector('#checkout-step-2 [data-field="address"]')
-          ?.value || "",
+        AppState.checkout.deliveryMethod === "pickup"
+          ? ""
+          : document.querySelector('#checkout-step-2 [data-field="address"]')
+              ?.value || "",
       notes:
         document.querySelector('#checkout-step-2 [data-field="notes"]')?.value ||
         "",
@@ -1691,6 +1846,7 @@ async function submitPaymentAndOrder() {
         orderNumber: createdOrder.orderNumber || `#${createdOrder.id}`,
         trackingToken: createdOrder.trackingToken || "",
         status: createdOrder.status || "Pending",
+        deliveryMethod: createdOrder.deliveryMethod || "Delivery (LBC)",
         paymentStatus: createdOrder.paymentStatus || "Payment Pending",
         paymentMethod: createdOrder.paymentMethod,
         total: formatCurrency(createdOrder.total),
@@ -1723,10 +1879,10 @@ async function submitPaymentAndOrder() {
 function initPlaceOrder() {
   const placeOrderBtn = document.querySelector('[data-action="place-order"]');
   if (placeOrderBtn) {
-    placeOrderBtn.addEventListener("click", (e) => {
+    placeOrderBtn.onclick = (e) => {
       e.preventDefault();
       placeOrder();
-    });
+    };
   }
 }
 
@@ -1756,6 +1912,7 @@ async function initOrderConfirmation() {
   const numEl = document.getElementById("confirm-order-number");
   const statusEl = document.getElementById("confirm-order-status");
   const payStatusEl = document.getElementById("confirm-payment-status");
+  const deliveryEl = document.getElementById("confirm-delivery-method");
   const payEl = document.getElementById("confirm-payment-method");
   const totalEl = document.getElementById("confirm-total");
 
@@ -1764,6 +1921,7 @@ async function initOrderConfirmation() {
     if (numEl) numEl.textContent = savedOrder.orderNumber || "—";
     if (statusEl) statusEl.textContent = savedOrder.status || "Pending";
     if (payStatusEl) payStatusEl.textContent = savedOrder.paymentStatus || "Payment Pending";
+    if (deliveryEl) deliveryEl.textContent = savedOrder.deliveryMethod || "Delivery (LBC)";
     if (payEl) payEl.textContent = savedOrder.paymentMethod || "—";
     if (totalEl) totalEl.textContent = savedOrder.total || "—";
   } else if (urlOrderId) {
@@ -1782,6 +1940,7 @@ async function initOrderConfirmation() {
         if (numEl) numEl.textContent = live.orderNumber || `#${live.id}`;
         if (statusEl) statusEl.textContent = live.status;
         if (payStatusEl) payStatusEl.textContent = live.paymentStatus;
+        if (deliveryEl) deliveryEl.textContent = live.deliveryMethod || "Delivery (LBC)";
         if (payEl) payEl.textContent = live.paymentMethod;
         if (totalEl) totalEl.textContent = formatCurrency(live.total);
         if (urlOrderId && (!savedOrder || savedOrder.orderId !== urlOrderId)) {
@@ -2466,6 +2625,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     case "cart":
       renderCartPage();
+      loadPaymentSettings();
       break;
 
     case "cart-empty":
@@ -2480,13 +2640,12 @@ document.addEventListener("DOMContentLoaded", () => {
         break;
       }
       initCheckoutFlow();
-      renderCheckoutSummary();
+      initDeliveryOptions();
       initPaymentOptions();
       initProofOfPayment();
       initPaymentStep();
       loadPaymentSettings();
       initFormValidation();
-      initPlaceOrder();
       break;
 
     case "order-confirmation":

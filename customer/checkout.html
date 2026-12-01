@@ -170,9 +170,79 @@
                 </button>
               </div>
 
+              <!-- Fulfillment Method (Delivery vs Store Pickup) -->
+              <div class="checkout-section" id="fulfillment-method-section">
+                <h2 class="checkout-section__title">Fulfillment method</h2>
+                <div
+                  class="fulfillment-grid"
+                  role="radiogroup"
+                  aria-label="Choose delivery or store pickup"
+                >
+                  <div
+                    class="payment-option payment-option--selected fulfillment-option"
+                    id="fulfillment-option-delivery"
+                    data-delivery="delivery"
+                    role="radio"
+                    aria-checked="true"
+                    tabindex="0"
+                  >
+                    <div class="payment-option__radio" aria-hidden="true"></div>
+                    <div class="payment-option__body">
+                      <div class="fulfillment-option__top">
+                        <span
+                          class="payment-option__label"
+                          id="checkout-delivery-label"
+                          >Delivery (LBC)</span
+                        >
+                        <span
+                          class="fulfillment-option__badge"
+                          id="checkout-delivery-fee-badge"
+                          >₱250</span
+                        >
+                      </div>
+                      <span class="payment-option__desc">
+                        Shipped directly to your delivery address via LBC.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    class="payment-option fulfillment-option"
+                    id="fulfillment-option-pickup"
+                    data-delivery="pickup"
+                    role="radio"
+                    aria-checked="false"
+                    tabindex="0"
+                  >
+                    <div class="payment-option__radio" aria-hidden="true"></div>
+                    <div class="payment-option__body">
+                      <div class="fulfillment-option__top">
+                        <span
+                          class="payment-option__label"
+                          id="checkout-pickup-label"
+                          >Store Pickup (Daet)</span
+                        >
+                        <span
+                          class="fulfillment-option__badge fulfillment-option__badge--free"
+                          >FREE</span
+                        >
+                      </div>
+                      <span
+                        class="payment-option__desc"
+                        id="checkout-pickup-desc"
+                      >
+                        Pick up your order at our Daet showroom — ₱0 shipping.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Delivery Details -->
               <div class="checkout-section">
-                <h2 class="checkout-section__title">Delivery details</h2>
+                <h2 class="checkout-section__title" id="checkout-details-heading">
+                  Delivery details
+                </h2>
                 <div class="form-row">
                   <div class="form-group">
                     <label class="form-label" for="fullname">Full name *</label>
@@ -204,7 +274,10 @@
                   </div>
                 </div>
 
-                <div class="form-group form-group--full">
+                <div
+                  class="form-group form-group--full"
+                  id="delivery-address-group"
+                >
                   <label class="form-label" for="address"
                     >Delivery address *</label
                   >
@@ -217,6 +290,21 @@
                     data-field="address"
                   />
                   <span class="form-error">Enter your complete delivery address (at least 5 characters)</span>
+                </div>
+
+                <div class="pickup-info-card" id="pickup-location-card" hidden>
+                  <div class="pickup-info-card__title">
+                    Pickup Store Location
+                  </div>
+                  <p
+                    class="pickup-info-card__address"
+                    id="pickup-location-address"
+                  >
+                    Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte
+                  </p>
+                  <p class="pickup-info-card__hours" id="pickup-location-hours">
+                    Hours: Mon – Sun, 9:00 AM – 9:00 PM
+                  </p>
                 </div>
 
                 <div class="form-group form-group--full">
@@ -349,7 +437,7 @@
             <div>
               <span class="payment-amount-banner__label">Total Payment</span>
               <span class="payment-amount-banner__note">
-                Includes ₱250 LBC shipping · Pay within
+                <span id="payment-shipping-note">Includes ₱250 Delivery (LBC)</span> · Pay within
                 <strong id="payment-countdown">14:59</strong>
               </span>
             </div>

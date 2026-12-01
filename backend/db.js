@@ -63,18 +63,25 @@ const ARGON2_PARAMS = Object.freeze({
   tagLength: 32,
 });
 
-/** Hashes a password with a random 16-byte salt using Argon2id. */
+const HAS_NATIVE_ARGON2 = typeof crypto.argon2Sync === 'function';
+
+/** Hashes a password with a random 16-byte salt using Argon2id (or scrypt fallback on Node < 24.7). */
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const derived = crypto.argon2Sync('argon2id', {
-    message: Buffer.from(String(password), 'utf8'),
-    nonce: salt,
-    passes: ARGON2_PARAMS.passes,
-    memory: ARGON2_PARAMS.memory,
-    parallelism: ARGON2_PARAMS.parallelism,
-    tagLength: ARGON2_PARAMS.tagLength,
-  });
-  return `argon2id$m=${ARGON2_PARAMS.memory},t=${ARGON2_PARAMS.passes},p=${ARGON2_PARAMS.parallelism}$${salt.toString('hex')}$${derived.toString('hex')}`;
+  if (HAS_NATIVE_ARGON2) {
+    const derived = crypto.argon2Sync('argon2id', {
+      message: Buffer.from(String(password), 'utf8'),
+      nonce: salt,
+      passes: ARGON2_PARAMS.passes,
+      memory: ARGON2_PARAMS.memory,
+      parallelism: ARGON2_PARAMS.parallelism,
+      tagLength: ARGON2_PARAMS.tagLength,
+    });
+    return `argon2id$m=${ARGON2_PARAMS.memory},t=${ARGON2_PARAMS.passes},p=${ARGON2_PARAMS.parallelism}$${salt.toString('hex')}$${derived.toString('hex')}`;
+  }
+  const saltHex = salt.toString('hex');
+  const derived = crypto.scryptSync(String(password), saltHex, 64);
+  return `${saltHex}:${derived.toString('hex')}`;
 }
 
 /** Verifies a password in constant time against Argon2id (and legacy scrypt hashes for upgrade). */
@@ -83,6 +90,7 @@ function verifyPassword(password, storedHash) {
 
   // Current Argon2id format: argon2id$m=65536,t=3,p=1$<saltHex>$<hashHex>
   if (storedHash.startsWith('argon2id$')) {
+    if (!HAS_NATIVE_ARGON2) return { valid: false, needsRehash: false };
     const parts = storedHash.split('$');
     if (parts.length !== 4) return { valid: false, needsRehash: false };
     const paramMap = Object.fromEntries(
@@ -108,14 +116,14 @@ function verifyPassword(password, storedHash) {
     return { valid, needsRehash: false };
   }
 
-  // Legacy scrypt format (`saltHex:hashHex`) — verified once and transparently upgraded to Argon2id
+  // Legacy scrypt format (`saltHex:hashHex`) — verified once and transparently upgraded to Argon2id when available
   if (storedHash.includes(':')) {
     const [salt, keyHex] = storedHash.split(':');
     const derived = crypto.scryptSync(String(password), salt, 64);
     const keyBuf = Buffer.from(keyHex, 'hex');
     if (derived.length !== keyBuf.length) return { valid: false, needsRehash: false };
     const valid = crypto.timingSafeEqual(derived, keyBuf);
-    return { valid, needsRehash: valid };
+    return { valid, needsRehash: valid && HAS_NATIVE_ARGON2 };
   }
 
   return { valid: false, needsRehash: false };
@@ -397,6 +405,7 @@ function initSchema() {
       email TEXT NOT NULL,
       phone TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
+      delivery_method TEXT NOT NULL DEFAULT 'Delivery (LBC)',
       payment_method TEXT NOT NULL DEFAULT 'QRPh',
       payment_status TEXT NOT NULL DEFAULT 'Payment Pending',
       payment_verified_at TEXT,
@@ -445,6 +454,12 @@ function initSchema() {
       bank_or_wallet TEXT NOT NULL DEFAULT 'QRPh (GCash, Maya, GoTyme & PH Banks)',
       qr_image TEXT NOT NULL DEFAULT '',
       instructions TEXT NOT NULL DEFAULT 'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.',
+      shipping_fee REAL NOT NULL DEFAULT 250,
+      delivery_label TEXT NOT NULL DEFAULT 'Delivery (LBC)',
+      pickup_enabled INTEGER NOT NULL DEFAULT 1,
+      pickup_label TEXT NOT NULL DEFAULT 'Store Pickup (Daet)',
+      pickup_address TEXT NOT NULL DEFAULT 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte',
+      pickup_hours TEXT NOT NULL DEFAULT 'Mon – Sun, 9:00 AM – 9:00 PM',
       updated_at TEXT NOT NULL
     );
 
@@ -484,6 +499,17 @@ function initSchema() {
   ensureColumn('orders', 'tracking_token', 'TEXT');
   ensureColumn('orders', 'idempotency_key', 'TEXT');
   ensureColumn('orders', 'confirmation_email_sent_at', 'TEXT');
+  ensureColumn('orders', 'delivery_method', "TEXT NOT NULL DEFAULT 'Delivery (LBC)'");
+  ensureColumn('payment_settings', 'shipping_fee', 'REAL NOT NULL DEFAULT 250');
+  ensureColumn('payment_settings', 'delivery_label', "TEXT NOT NULL DEFAULT 'Delivery (LBC)'");
+  ensureColumn('payment_settings', 'pickup_enabled', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('payment_settings', 'pickup_label', "TEXT NOT NULL DEFAULT 'Store Pickup (Daet)'");
+  ensureColumn(
+    'payment_settings',
+    'pickup_address',
+    "TEXT NOT NULL DEFAULT 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte'"
+  );
+  ensureColumn('payment_settings', 'pickup_hours', "TEXT NOT NULL DEFAULT 'Mon – Sun, 9:00 AM – 9:00 PM'");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_admin_id ON sessions(admin_id);');
   db.exec('CREATE INDEX IF NOT EXISTS idx_products_public ON products(show_on_website, visibility_status);');
@@ -711,7 +737,7 @@ function serializeOrder(row) {
     phone: row.phone || '',
     mobile: row.phone || '',
     address: row.address || '',
-    deliveryMethod: 'Delivery (LBC)',
+    deliveryMethod: row.delivery_method || 'Delivery (LBC)',
     paymentMethod: row.payment_method || 'QRPh',
     paymentStatus: row.payment_status || 'Payment Pending',
     paymentVerifiedAt: row.payment_verified_at || null,
@@ -745,6 +771,7 @@ function serializePublicOrderStatus(row, includeTrackingToken = false) {
     id: row.id,
     orderNumber: `#${row.id}`,
     status: row.status || 'Pending',
+    deliveryMethod: row.delivery_method || 'Delivery (LBC)',
     paymentStatus: row.payment_status || 'Payment Pending',
     paymentMethod: row.payment_method || 'QRPh',
     subtotal: Number(row.subtotal) || 0,
@@ -810,6 +837,8 @@ function serializeBanner(row) {
 
 function serializePaymentSettings(row) {
   if (!row) return null;
+  const rawFee = Number(row.shipping_fee);
+  const shippingFee = Number.isFinite(rawFee) && rawFee >= 0 ? rawFee : 250;
   return {
     methodLabel: row.method_label || 'QRPh',
     accountName: row.account_name || 'NIHAYA Cellphone & Accessories',
@@ -819,6 +848,12 @@ function serializePaymentSettings(row) {
     instructions:
       row.instructions ||
       'Scan the QRPh code using GCash, Maya, GoTyme, or any QRPh-supported banking app and upload your receipt.',
+    shippingFee,
+    deliveryLabel: row.delivery_label || 'Delivery (LBC)',
+    pickupEnabled: row.pickup_enabled === undefined ? true : Boolean(row.pickup_enabled),
+    pickupLabel: row.pickup_label || 'Store Pickup (Daet)',
+    pickupAddress: row.pickup_address || 'Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte',
+    pickupHours: row.pickup_hours || 'Mon – Sun, 9:00 AM – 9:00 PM',
     updatedAt: row.updated_at || '',
   };
 }

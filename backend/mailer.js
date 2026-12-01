@@ -533,8 +533,17 @@ async function sendUsernameReminderEmail({ to, fullName, username, loginUrl }) {
   return sendMail({ to, subject, text, html });
 }
 
+function isPickupOrder(order) {
+  return String(order?.deliveryMethod || '').toLowerCase().includes('pickup');
+}
+
 async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) {
   const orderTrackUrl = trackingUrl || statusApiUrl || '';
+  const pickup = isPickupOrder(order);
+  const deliveryLabel = order.deliveryMethod || 'Delivery (LBC)';
+  const shippingRowLabel = pickup ? deliveryLabel : `Shipping (${deliveryLabel})`;
+  const shippingDisplay = Number(order.shipping) === 0 ? 'Free' : formatPeso(order.shipping);
+  const addressLabel = pickup ? 'Pickup Location' : 'Delivery Address';
   const subject = `Order #${order.id} received — NIHAYA`;
   const itemsText = (order.items || [])
     .map((i) => `- ${i.name} x ${i.qty} (${formatPeso(i.price * i.qty)})`)
@@ -548,15 +557,19 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
     'Order Summary:',
     itemsText,
     `Subtotal: ${formatPeso(order.subtotal)}`,
-    `Shipping (LBC): ${formatPeso(order.shipping)}`,
+    `${shippingRowLabel}: ${shippingDisplay}`,
     `Total: ${formatPeso(order.total)}`,
     '',
+    `Fulfillment: ${deliveryLabel}`,
+    `${addressLabel}: ${order.address}`,
     `Payment Method: ${order.paymentMethod}`,
     `Payment Status: ${order.paymentStatus}`,
     `Order Status: ${order.status}`,
     orderTrackUrl ? `\nTrack your order: ${orderTrackUrl}` : '',
     '',
-    'We will email you again once your payment is verified and your order is on its way.',
+    pickup
+      ? 'We will email you again once your payment is verified and your order is ready for pickup at our Daet store.'
+      : 'We will email you again once your payment is verified and your order is on its way.',
   ].join('\n');
 
   const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
@@ -574,8 +587,8 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
           <td style="padding:8px 0 4px;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
         </tr>
         <tr>
-          <td colspan="2" style="padding:4px 0;color:#5c7366;">Shipping (LBC)</td>
-          <td style="padding:4px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+          <td colspan="2" style="padding:4px 0;color:#5c7366;">${escapeHtml(shippingRowLabel)}</td>
+          <td style="padding:4px 0;text-align:right;">${escapeHtml(shippingDisplay)}</td>
         </tr>
         <tr>
           <td colspan="2" style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
@@ -586,8 +599,9 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
         <strong>Order Number:</strong> #${escapeHtml(order.id)}<br />
         <strong>Order Date:</strong> ${escapeHtml(order.date || new Date().toISOString().slice(0, 10))}<br />
         <strong>Order Status:</strong> ${escapeHtml(order.status)}<br />
+        <strong>Fulfillment:</strong> ${escapeHtml(deliveryLabel)}<br />
         <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})<br />
-        <strong>Delivery Address:</strong> ${escapeHtml(order.address)}
+        <strong>${escapeHtml(addressLabel)}:</strong> ${escapeHtml(order.address)}
       </p>
       ${
         orderTrackUrl
@@ -597,7 +611,11 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
              <p style="font-size:12px;color:#5c7366;word-break:break-all;">Or copy this link: ${escapeHtml(orderTrackUrl)}</p>`
           : ''
       }
-      <p>We will send another update as soon as your payment is verified and your order ships.</p>
+      <p>${
+        pickup
+          ? 'We will send another update as soon as your payment is verified and your order is ready for pickup.'
+          : 'We will send another update as soon as your payment is verified and your order ships.'
+      }</p>
     `
   );
 
@@ -605,6 +623,11 @@ async function sendOrderConfirmationEmail({ order, trackingUrl, statusApiUrl }) 
 }
 
 async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
+  const pickup = isPickupOrder(order);
+  const deliveryLabel = order.deliveryMethod || 'Delivery (LBC)';
+  const shippingRowLabel = pickup ? deliveryLabel : `Shipping (${deliveryLabel})`;
+  const shippingDisplay = Number(order.shipping) === 0 ? 'Free' : formatPeso(order.shipping);
+  const addressLabel = pickup ? 'Pickup Location' : 'Delivery Address';
   const subject = `New Order #${order.id} (${formatPeso(order.total)}) — NIHAYA Admin`;
   const itemsText = (order.items || [])
     .map((i) => `- ${i.name} x ${i.qty} (${formatPeso(i.price * i.qty)})`)
@@ -617,13 +640,14 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
     `Customer: ${order.customerName}`,
     `Email: ${order.email}`,
     `Phone: ${order.phone || 'Not provided'}`,
-    `Delivery Address: ${order.address || 'Not provided'}`,
+    `Fulfillment: ${deliveryLabel}`,
+    `${addressLabel}: ${order.address || 'Not provided'}`,
     order.notes ? `Notes: ${order.notes}` : '',
     '',
     'Items:',
     itemsText,
     `Subtotal: ${formatPeso(order.subtotal)}`,
-    `Shipping (LBC): ${formatPeso(order.shipping)}`,
+    `${shippingRowLabel}: ${shippingDisplay}`,
     `Total: ${formatPeso(order.total)}`,
     '',
     `Payment Method: ${order.paymentMethod}`,
@@ -647,8 +671,8 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
           <td style="padding:8px 0 4px;text-align:right;">${escapeHtml(formatPeso(order.subtotal))}</td>
         </tr>
         <tr>
-          <td colspan="2" style="padding:4px 0;color:#5c7366;">Shipping (LBC)</td>
-          <td style="padding:4px 0;text-align:right;">${escapeHtml(formatPeso(order.shipping))}</td>
+          <td colspan="2" style="padding:4px 0;color:#5c7366;">${escapeHtml(shippingRowLabel)}</td>
+          <td style="padding:4px 0;text-align:right;">${escapeHtml(shippingDisplay)}</td>
         </tr>
         <tr>
           <td colspan="2" style="padding:8px 0;font-weight:700;font-size:15px;">Total</td>
@@ -659,7 +683,8 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
         <strong>Customer:</strong> ${escapeHtml(order.customerName)}<br />
         <strong>Email:</strong> ${escapeHtml(order.email)}<br />
         <strong>Mobile:</strong> ${escapeHtml(order.phone || 'Not provided')}<br />
-        <strong>Delivery Address:</strong> ${escapeHtml(order.address || 'Not provided')}<br />
+        <strong>Fulfillment:</strong> ${escapeHtml(deliveryLabel)}<br />
+        <strong>${escapeHtml(addressLabel)}:</strong> ${escapeHtml(order.address || 'Not provided')}<br />
         <strong>Payment:</strong> ${escapeHtml(order.paymentMethod)} (${escapeHtml(order.paymentStatus)})
         ${order.notes ? `<br /><strong>Notes:</strong> ${escapeHtml(order.notes)}` : ''}
       </p>
@@ -677,6 +702,7 @@ async function sendAdminNewOrderEmail({ to, order, adminOrdersUrl }) {
 }
 
 async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
+  const pickup = isPickupOrder(order);
   const subject = `Payment verified for Order #${order.id} — NIHAYA`;
   const text = [
     `Hi ${order.customerName},`,
@@ -685,7 +711,9 @@ async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
     `Current Order Status: ${order.status}`,
     trackingUrl ? `\nTrack your order: ${trackingUrl}` : '',
     '',
-    'We are now preparing your items and will notify you once your order ships.',
+    pickup
+      ? 'We are now preparing your items for pickup at our Daet store and will notify you once ready.'
+      : 'We are now preparing your items and will notify you once your order ships.',
   ].join('\n');
 
   const { attachments, srcByImagePath } = prepareOrderItemImages(order.items);
@@ -706,7 +734,11 @@ async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
              <p style="font-size:12px;color:#5c7366;word-break:break-all;">Or copy this link: ${escapeHtml(trackingUrl)}</p>`
           : ''
       }
-      <p>We are preparing your order and will notify you once it is on its way.</p>
+      <p>${
+        pickup
+          ? 'We are preparing your order for store pickup and will notify you as soon as it is ready.'
+          : 'We are preparing your order and will notify you once it is on its way.'
+      }</p>
     `
   );
 
@@ -714,10 +746,17 @@ async function sendPaymentVerifiedEmail({ order, trackingUrl = '' }) {
 }
 
 async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
+  const pickup = isPickupOrder(order);
   const statusMessages = {
-    Processing: 'Your order is now being packed and prepared at our Daet store.',
-    Shipped: 'Your order has been handed over for delivery and is on its way to you.',
-    Delivered: 'Your order has been marked as delivered. Please keep your receipt and original box for our 3-day replacement and 1-month service warranty.',
+    Processing: pickup
+      ? 'Your order is now being prepared for pickup at our Daet store.'
+      : 'Your order is now being packed and prepared at our Daet store.',
+    Shipped: pickup
+      ? 'Your order is ready for pickup at our Daet store (Dolor Hotel Bldg., Vinzons Ave, Daet).'
+      : 'Your order has been handed over for delivery and is on its way to you.',
+    Delivered: pickup
+      ? 'Your order has been picked up. Please keep your receipt and original box for our 3-day replacement and 1-month service warranty.'
+      : 'Your order has been marked as delivered. Please keep your receipt and original box for our 3-day replacement and 1-month service warranty.',
     Cancelled: 'Your order has been cancelled. If you have any questions or need assistance, please contact our store.',
   };
   const detail = statusMessages[order.status] || `Your order status is now ${order.status}.`;

@@ -1140,6 +1140,95 @@ ol {
   color: var(--color-text-muted);
 }
 
+/* Fulfillment Method Selector (Delivery vs Store Pickup) */
+.fulfillment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fulfillment-option {
+  align-items: flex-start;
+  padding: 14px 16px;
+}
+
+.fulfillment-option .payment-option__radio {
+  margin-top: 2px;
+}
+
+.fulfillment-option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fulfillment-option__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fulfillment-option__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.fulfillment-option__badge--free {
+  background: #e6f6ec;
+  color: #0f6b36;
+  border-color: #b7e4c7;
+}
+
+.pickup-info-card {
+  background: var(--color-surface);
+  border: 1.5px solid #b7e4c7;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pickup-info-card[hidden] {
+  display: none;
+}
+
+.pickup-info-card__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pickup-info-card__address {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-text-dark);
+  margin: 0;
+}
+
+.pickup-info-card__hours {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .fulfillment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Proof of Payment Upload */
 .proof-upload__header {
   display: flex;
