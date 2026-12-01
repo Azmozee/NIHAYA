@@ -1784,7 +1784,7 @@ async function initOrderConfirmation() {
         if (payStatusEl) payStatusEl.textContent = live.paymentStatus;
         if (payEl) payEl.textContent = live.paymentMethod;
         if (totalEl) totalEl.textContent = formatCurrency(live.total);
-        if (urlOrderId && !savedOrder) {
+        if (urlOrderId && (!savedOrder || savedOrder.orderId !== urlOrderId)) {
           if (titleEl) titleEl.textContent = `Order ${live.orderNumber || `#${live.id}`}`;
           if (textEl) {
             textEl.textContent =
@@ -1793,7 +1793,7 @@ async function initOrderConfirmation() {
         }
       }
     } catch (err) {
-      if (!savedOrder) {
+      if (!savedOrder || (urlOrderId && savedOrder.orderId !== urlOrderId)) {
         if (titleEl) titleEl.textContent = "Order not found";
         if (textEl) {
           textEl.textContent =

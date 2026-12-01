@@ -489,6 +489,10 @@
       return api().patch(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/status`, { status });
     },
 
+    async reply(id, payload) {
+      return api().post(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/reply`, payload);
+    },
+
     async remove(id) {
       return api().del(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}`);
     },
@@ -2457,7 +2461,8 @@
       }
     }
 
-    const mailSubject = encodeURIComponent('Re: Your inquiry to NIHAYA');
+    const defaultSubject = `Re: Your inquiry to NIHAYA (#${current.id})`;
+    const mailSubject = encodeURIComponent(defaultSubject);
 
     UI.openModal({
       title: `Inquiry from ${current.name}`,
@@ -2488,13 +2493,109 @@
             </select>
           </div>
 
+          <form id="inq-reply-form" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border,#dce7e0);border-radius:12px;background:var(--surface,#f8fbf9)">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+              <span class="figma-order-status-label" style="margin:0">REPLY TO ${UI.esc(current.email)}</span>
+              <a href="mailto:${UI.esc(current.email)}?subject=${mailSubject}" style="font-size:12px;color:var(--brand,#0f6b36);text-decoration:underline">Open Mail App</a>
+            </div>
+            <div style="margin-bottom:10px">
+              <label for="inq-reply-subject" style="display:block;font-size:12px;font-weight:600;color:var(--ink-muted);margin-bottom:4px">Subject</label>
+              <input id="inq-reply-subject" type="text" maxlength="180" value="${UI.esc(defaultSubject)}" required style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border,#d5e2da);border-radius:8px;font-size:13.5px;background:#fff;color:var(--ink-dark)" />
+            </div>
+            <div style="margin-bottom:10px">
+              <label for="inq-reply-message" style="display:block;font-size:12px;font-weight:600;color:var(--ink-muted);margin-bottom:4px">Message</label>
+              <textarea id="inq-reply-message" rows="4" maxlength="4000" required placeholder="Type your reply to ${UI.esc(current.name)}..." style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border,#d5e2da);border-radius:8px;font-size:13.5px;line-height:1.5;resize:vertical;background:#fff;color:var(--ink-dark);font-family:inherit"></textarea>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-muted);margin-bottom:10px;cursor:pointer">
+              <input id="inq-reply-resolve" type="checkbox" checked />
+              <span>Mark inquiry as Resolved after sending</span>
+            </label>
+            <div id="inq-reply-error" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:12.5px;border:1px solid #fecaca"></div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button type="button" id="inq-reply-cancel" class="btn-outline">Cancel</button>
+              <button type="submit" id="inq-reply-send" class="btn-solid">Send Email Reply</button>
+            </div>
+          </form>
+
           <div class="figma-cust-actions" style="flex-wrap:wrap">
             <button type="button" id="inq-delete-btn" class="btn-danger-outline" style="margin-right:auto">Delete</button>
-            <a href="mailto:${UI.esc(current.email)}?subject=${mailSubject}" class="btn-outline">Reply via Email</a>
+            <button type="button" id="inq-reply-toggle" class="btn-outline">Reply via Email</button>
             <button type="button" class="btn-solid" data-modal-close>Close</button>
           </div>
         </div>
       `,
+    });
+
+    const replyForm = document.getElementById('inq-reply-form');
+    const replyToggleBtn = document.getElementById('inq-reply-toggle');
+    const replyCancelBtn = document.getElementById('inq-reply-cancel');
+    const replySendBtn = document.getElementById('inq-reply-send');
+    const replySubjectEl = document.getElementById('inq-reply-subject');
+    const replyMessageEl = document.getElementById('inq-reply-message');
+    const replyResolveEl = document.getElementById('inq-reply-resolve');
+    const replyErrorEl = document.getElementById('inq-reply-error');
+
+    const showReplyError = (msg) => {
+      if (!replyErrorEl) return;
+      replyErrorEl.textContent = msg || '';
+      replyErrorEl.style.display = msg ? 'block' : 'none';
+    };
+
+    replyToggleBtn?.addEventListener('click', () => {
+      if (!replyForm) return;
+      const isHidden = replyForm.style.display === 'none';
+      replyForm.style.display = isHidden ? 'block' : 'none';
+      showReplyError('');
+      if (isHidden) {
+        replyMessageEl?.focus();
+      }
+    });
+
+    replyCancelBtn?.addEventListener('click', () => {
+      if (replyForm) replyForm.style.display = 'none';
+      showReplyError('');
+    });
+
+    replyForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showReplyError('');
+      const subject = String(replySubjectEl?.value || '').trim();
+      const message = String(replyMessageEl?.value || '').trim();
+      const markResolved = Boolean(replyResolveEl?.checked);
+
+      if (!subject || subject.length < 2) {
+        showReplyError('Please enter an email subject.');
+        replySubjectEl?.focus();
+        return;
+      }
+      if (!message || message.length < 2) {
+        showReplyError('Please enter your reply message.');
+        replyMessageEl?.focus();
+        return;
+      }
+
+      if (replySendBtn) {
+        replySendBtn.disabled = true;
+        replySendBtn.textContent = 'Sending...';
+      }
+
+      try {
+        const result = await inquiries.reply(current.id, { subject, message, markResolved });
+        const modeNote = result?.delivered
+          ? `Reply sent to ${result.to || current.email}.`
+          : `Reply logged in server console preview (SMTP not configured).`;
+        UI.toast(modeNote);
+        await renderCustomers(root, false);
+        openInquiryModal(result?.inquiry || current, root);
+      } catch (err) {
+        const errMsg = err?.message || 'Failed to send email reply.';
+        showReplyError(errMsg);
+        UI.toast(errMsg, 'error');
+        if (replySendBtn) {
+          replySendBtn.disabled = false;
+          replySendBtn.textContent = 'Send Email Reply';
+        }
+      }
     });
 
     document.getElementById('inq-status-select')?.addEventListener('change', async (e) => {
