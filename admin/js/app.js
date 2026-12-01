@@ -2461,14 +2461,14 @@
   }
 
   /** Opens the Inquiry Details overlay with full message, status controls, reply link, and delete action. */
-  async function openInquiryModal(inq, root) {
+  async function openInquiryModal(inq, root, { autoMarkRead = true } = {}) {
     const UI = window.NIHAYA.ui;
     const { inquiries } = window.NIHAYA.services;
 
     let current = Object.assign({}, inq);
 
-    // Automatically mark Unread inquiries as Read when opened
-    if (current.status === 'Unread') {
+    // Automatically mark Unread inquiries as Read when first opened from the list (never when manually set to Unread)
+    if (autoMarkRead && current.status === 'Unread') {
       try {
         current = await inquiries.updateStatus(current.id, 'Read');
         const idx = uiState.cachedInquiries.findIndex((x) => x.id === current.id);
@@ -2482,14 +2482,22 @@
 
     const defaultSubject = `Re: Your inquiry to NIHAYA (#${current.id})`;
     const mailSubject = encodeURIComponent(defaultSubject);
+    const mailToAddr = encodeURIComponent(String(current.email || '').trim());
 
     UI.openModal({
       title: `Inquiry from ${current.name}`,
       size: 'figma-customer',
       bodyHTML: `
         <div class="figma-cust-modal">
-          <h2 class="figma-cust-name">${UI.esc(current.name)}</h2>
-          <p class="figma-cust-email">${UI.esc(current.email)} &middot; ${UI.esc(current.date)}</p>
+          <div class="figma-modal-head">
+            <div>
+              <h2 class="figma-cust-name">${UI.esc(current.name)}</h2>
+              <p class="figma-cust-email">${UI.esc(current.email)} &middot; ${UI.esc(current.date)}</p>
+            </div>
+            <button type="button" class="modal-close" data-modal-close aria-label="Close inquiry details">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
 
           <div class="figma-cust-details">
             <div class="figma-cust-row">
@@ -2512,10 +2520,10 @@
             </select>
           </div>
 
-          <form id="inq-reply-form" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border,#dce7e0);border-radius:12px;background:var(--surface,#f8fbf9)">
+          <form id="inq-reply-form" novalidate style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border,#dce7e0);border-radius:12px;background:var(--surface,#f8fbf9)">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
               <span class="figma-order-status-label" style="margin:0">REPLY TO ${UI.esc(current.email)}</span>
-              <a href="mailto:${UI.esc(current.email)}?subject=${mailSubject}" style="font-size:12px;color:var(--brand,#0f6b36);text-decoration:underline">Open Mail App</a>
+              <a href="mailto:${mailToAddr}?subject=${mailSubject}" style="font-size:12px;color:var(--primary,#0f6b36);text-decoration:underline">Open Mail App</a>
             </div>
             <div style="margin-bottom:10px">
               <label for="inq-reply-subject" style="display:block;font-size:12px;font-weight:600;color:var(--ink-muted);margin-bottom:4px">Subject</label>
@@ -2605,7 +2613,7 @@
           : `Reply logged in server console preview (SMTP not configured).`;
         UI.toast(modeNote);
         await renderCustomers(root, false);
-        openInquiryModal(result?.inquiry || current, root);
+        openInquiryModal(result?.inquiry || current, root, { autoMarkRead: false });
       } catch (err) {
         const errMsg = err?.message || 'Failed to send email reply.';
         showReplyError(errMsg);
@@ -2617,14 +2625,18 @@
       }
     });
 
-    document.getElementById('inq-status-select')?.addEventListener('change', async (e) => {
+    const statusSelect = document.getElementById('inq-status-select');
+    statusSelect?.addEventListener('change', async (e) => {
       const nextStatus = e.target.value;
+      statusSelect.disabled = true;
       try {
         const updated = await inquiries.updateStatus(current.id, nextStatus);
         UI.toast(`Inquiry #${current.id} marked as ${updated.status}.`);
         await renderCustomers(root, false);
-        openInquiryModal(updated, root);
+        openInquiryModal(updated, root, { autoMarkRead: false });
       } catch (err) {
+        statusSelect.value = current.status;
+        statusSelect.disabled = false;
         UI.toast(err.message || 'Failed to update inquiry status.', 'error');
       }
     });
