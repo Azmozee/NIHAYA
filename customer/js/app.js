@@ -831,12 +831,13 @@ function renderCartPage() {
   updateOrderSummary();
 }
 
-// Initialize checkbox toggling
+// Initialize checkbox toggling (click + keyboard Space/Enter + aria-checked sync)
 function initCheckboxes() {
   document.querySelectorAll(".checkbox").forEach((checkbox) => {
-    checkbox.onclick = () => {
+    const toggle = () => {
       checkbox.classList.toggle("checkbox--checked");
       const isChecked = checkbox.classList.contains("checkbox--checked");
+      checkbox.setAttribute("aria-checked", String(isChecked));
 
       // If this is "select all"
       if (checkbox.closest(".select-all")) {
@@ -845,6 +846,7 @@ function initCheckboxes() {
         });
         document.querySelectorAll(".cart-item .checkbox").forEach((cb) => {
           cb.classList.toggle("checkbox--checked", isChecked);
+          cb.setAttribute("aria-checked", String(isChecked));
         });
       } else {
         const itemEl = checkbox.closest(".cart-item");
@@ -855,8 +857,19 @@ function initCheckboxes() {
         }
       }
 
+      AppState.cart.selectedIds = new Set(
+        AppState.cart.items.filter((i) => i.selected).map((i) => String(i.id)),
+      );
       saveCart(AppState.cart.items);
       updateOrderSummary();
+    };
+
+    checkbox.onclick = toggle;
+    checkbox.onkeydown = (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        toggle();
+      }
     };
   });
 }
@@ -977,9 +990,18 @@ function updateOrderSummary() {
     if (selectedCount === 0) {
       checkoutBtn.style.opacity = "0.5";
       checkoutBtn.style.pointerEvents = "none";
+      checkoutBtn.setAttribute("aria-disabled", "true");
+      checkoutBtn.setAttribute("tabindex", "-1");
+      checkoutBtn.onclick = (e) => {
+        e.preventDefault();
+        showToast("No items selected", "Select at least one item to proceed to checkout.");
+      };
     } else {
       checkoutBtn.style.opacity = "1";
       checkoutBtn.style.pointerEvents = "auto";
+      checkoutBtn.removeAttribute("aria-disabled");
+      checkoutBtn.removeAttribute("tabindex");
+      checkoutBtn.onclick = null;
     }
   }
 
@@ -989,6 +1011,7 @@ function updateOrderSummary() {
     selectedCount === AppState.cart.items.length;
   if (selectAllCheckbox) {
     selectAllCheckbox.classList.toggle("checkbox--checked", allSelected);
+    selectAllCheckbox.setAttribute("aria-checked", String(allSelected));
   }
 }
 
@@ -999,9 +1022,13 @@ function renderCheckoutSummary() {
   );
   if (!summaryContainer) return;
 
-  const selectedItems = AppState.cart.items.filter((i) => i.selected);
-  const itemsToRender =
-    selectedItems.length > 0 ? selectedItems : AppState.cart.items;
+  const itemsToRender = AppState.cart.items.filter((i) => i.selected);
+  if (itemsToRender.length === 0) {
+    window.location.replace(
+      AppState.cart.items.length > 0 ? "cart.html" : "cart-empty.html",
+    );
+    return;
+  }
 
   let itemsHtml = `<h2 class="order-summary__title">Order Summary</h2>`;
 
@@ -1787,9 +1814,10 @@ async function submitPaymentAndOrder() {
   }
 
   try {
-    const selectedItems = AppState.cart.items.filter((i) => i.selected);
-    const itemsToOrder =
-      selectedItems.length > 0 ? selectedItems : AppState.cart.items;
+    const itemsToOrder = AppState.cart.items.filter((i) => i.selected);
+    if (itemsToOrder.length === 0) {
+      throw new Error("No items selected for checkout. Please return to your cart and select items.");
+    }
 
     const proofDataUrl = AppState.checkout.proofOfPayment
       ? await readFileAsDataUrl(AppState.checkout.proofOfPayment)
@@ -1856,9 +1884,17 @@ async function submitPaymentAndOrder() {
 
     AppState.checkout.idempotencyKey = null;
     AppState.checkout.proofOfPayment = null;
-    AppState.cart.items = [];
-    AppState.cart.selectedIds.clear();
-    saveCart([]);
+
+    // Remove only the items that were checked out, keeping any unselected items in the cart
+    const orderedIds = new Set(itemsToOrder.map((i) => String(i.id)));
+    AppState.cart.items = AppState.cart.items.filter(
+      (i) => !orderedIds.has(String(i.id)),
+    );
+    AppState.cart.selectedIds = new Set(
+      AppState.cart.items.filter((i) => i.selected).map((i) => String(i.id)),
+    );
+    saveCart(AppState.cart.items);
+    updateCartCount(AppState.cart.items.length);
 
     window.location.href = createdOrder.trackingToken
       ? `order-confirmation.html?id=${encodeURIComponent(createdOrder.id)}&token=${encodeURIComponent(createdOrder.trackingToken)}`
@@ -2636,7 +2672,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     case "checkout":
       if (!AppState.cart.items || AppState.cart.items.length === 0) {
-        window.location.href = "cart-empty.html";
+        window.location.replace("cart-empty.html");
+        break;
+      }
+      if (!AppState.cart.items.some((i) => i.selected)) {
+        window.location.replace("cart.html");
         break;
       }
       initCheckoutFlow();
