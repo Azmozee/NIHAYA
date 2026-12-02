@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: admin/forgot-username.html] Admin username recovery page that emails the registered login username. -->
+<!-- TAGS: [FEATURE: AUTH] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -21,6 +23,8 @@
     </header>
 
     <main class="auth-main">
+
+      <!-- [FEATURE: AUTH] Email form requesting an admin username reminder. Connected: admin/js/auth.js | /api/auth/forgot-username -->
       <form class="auth-card" id="fu-form" novalidate>
         <h1>Forgot username?</h1>
         <p class="auth-lead">
@@ -47,6 +51,7 @@
         <p class="auth-note">You can also log in using your registered email address.</p>
       </form>
 
+      <!-- [FEATURE: AUTH] Confirmation card shown after sending a username reminder email. Connected: admin/js/auth.js -->
       <section class="auth-card hidden" id="fu-sent">
         <h1>Check your email</h1>
         <p class="auth-lead">
@@ -61,7 +66,8 @@
       </section>
     </main>
 
-    <!-- Single backend-ready application script -->
-    <script src="./js/app.js"></script>
+    <script src="./js/shared.js"></script>
+    <script src="./js/auth.js"></script>
   </body>
 </html>
+

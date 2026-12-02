@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/contact.html] Contact page with Daet store details, embedded map, and customer inquiry form. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: STATIC-PAGES] [FEATURE: INQUIRIES] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="contact">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -33,7 +36,6 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body">
       <div class="contact-card">
         <div class="contact-header">
@@ -44,9 +46,11 @@
         </div>
 
         <div class="contact-grid">
-          <!-- Visit the shop -->
+
           <div class="contact-box">
             <h2 class="contact-box__title">Visit the shop</h2>
+
+            <!-- [FEATURE: STATIC-PAGES] Daet showroom address, business hours, mobile number, socials, and Google Map. -->
             <div class="contact-details">
               <div class="contact-detail-row">
                 <strong>Address:</strong>
@@ -80,9 +84,10 @@
             </div>
           </div>
 
-          <!-- Send an inquiry -->
           <div class="contact-box">
             <h2 class="contact-box__title">Send an inquiry</h2>
+
+            <!-- [FEATURE: INQUIRIES] Customer inquiry form saving messages to SQLite for admin review. Connected: customer/js/contact.js | /api/public/inquiries -->
             <form class="inquiry-form" id="contact-inquiry-form">
               <div class="inquiry-group">
                 <label class="inquiry-label" for="contact-name">Name *</label>
@@ -125,7 +130,8 @@
         </div>
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -233,6 +239,8 @@
       </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/contact.js"></script>
   </body>
 </html>
+

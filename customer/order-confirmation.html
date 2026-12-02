@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/order-confirmation.html] Live order confirmation and tracking page displaying order/payment status, fulfillment, and LBC tracking. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: ORDER-TRACKING] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="order-confirmation">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -31,7 +34,7 @@
       </nav>
     </header>
 
-    <!-- Body -->
+    <!-- [FEATURE: ORDER-TRACKING] Order ID, live order/payment status, fulfillment, LBC tracking number, and total. Connected: customer/js/order-confirmation.js | /api/public/orders/:id -->
     <main class="confirmation">
       <div class="confirmation__card">
         <h1 class="confirmation__title">Order placed!</h1>
@@ -54,6 +57,14 @@
             <span class="confirmation__value" id="confirm-payment-status">Payment Pending</span>
           </div>
           <div class="confirmation__row">
+            <span class="confirmation__label">Fulfillment</span>
+            <span class="confirmation__value" id="confirm-delivery-method">—</span>
+          </div>
+          <div class="confirmation__row" id="confirm-tracking-row" hidden>
+            <span class="confirmation__label">LBC tracking</span>
+            <span class="confirmation__value" id="confirm-tracking-number">—</span>
+          </div>
+          <div class="confirmation__row">
             <span class="confirmation__label">Payment method</span>
             <span class="confirmation__value" id="confirm-payment-method">—</span>
           </div>
@@ -71,7 +82,8 @@
         >
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -179,6 +191,8 @@
       </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/order-confirmation.js"></script>
   </body>
 </html>
+

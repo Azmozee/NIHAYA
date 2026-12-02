@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: admin/login.html] Admin sign-in page with username/email, password toggle, Remember Me, and recovery links. -->
+<!-- TAGS: [FEATURE: AUTH] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -21,6 +23,8 @@
     </header>
 
     <main class="auth-main">
+
+      <!-- [FEATURE: AUTH] Admin login form with username/email, password visibility toggle, and Keep me logged in option. Connected: admin/js/auth.js | /api/auth/login -->
       <form class="auth-card" id="login-form" novalidate>
         <h1>Log in</h1>
         <p class="auth-lead">Welcome back. Log in to manage your NIHAYA shop.</p>
@@ -59,6 +63,7 @@
 
         <button type="submit" class="btn-solid btn-full">Log in</button>
 
+        <!-- [FEATURE: AUTH] Links to Forgot Username and Forgot Password recovery pages. -->
         <div class="auth-links">
           <a href="./forgot-username.html">Forgot username?</a>
           <a href="./forgot-password.html">Forgot password?</a>
@@ -66,7 +71,8 @@
       </form>
     </main>
 
-    <!-- Single backend-ready application script -->
-    <script src="./js/app.js"></script>
+    <script src="./js/shared.js"></script>
+    <script src="./js/auth.js"></script>
   </body>
 </html>
+

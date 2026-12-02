@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/shop.html] Customer product catalog with live search, category chips, filter modal, sort dropdown, product grid, and pagination. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: SHOP-FILTERS] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="shop">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -31,11 +34,10 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body">
       <div class="card">
         <div class="card__inner">
-          <!-- Title -->
+
           <div class="title-row">
             <h1 class="title-row__heading">Shop</h1>
             <span class="title-row__subtitle">Loading products…</span>
@@ -43,7 +45,7 @@
 
           <div class="divider"></div>
 
-          <!-- Toolbar -->
+          <!-- [FEATURE: SHOP-FILTERS] Live search input, Filter modal button, and sort dropdown. Connected: customer/js/shop.js | /api/public/products -->
           <div class="toolbar">
             <input
               type="text"
@@ -60,14 +62,14 @@
             </select>
           </div>
 
-          <!-- Categories (synced dynamically from shared backend API) -->
+          <!-- [FEATURE: SHOP-FILTERS] Clickable category filter chips populated from backend. Connected: customer/js/shop.js | /api/public/categories -->
           <div class="categories" id="shop-categories">
             <button class="chip chip--active" data-category="all" type="button">
               All
             </button>
           </div>
 
-          <!-- Products Grid (loaded dynamically from shared backend API) -->
+          <!-- [FEATURE: SHOP-FILTERS] Filtered product cards grid with pricing, color options, and Add to Cart. Connected: customer/js/shop.js | /api/public/products -->
           <div class="products">
             <div class="product-row">
               <div class="product-card product-card--skeleton"></div>
@@ -77,12 +79,13 @@
             </div>
           </div>
 
-          <!-- Pagination -->
+          <!-- [FEATURE: SHOP-FILTERS] Catalog page navigation controls. Connected: customer/js/shop.js -->
           <div class="pagination"></div>
         </div>
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -185,7 +188,8 @@
         </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/shop.js"></script>
   </body>
 </html>
 

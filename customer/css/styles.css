@@ -1,4 +1,24 @@
-/* ---------- Reset & Base ---------- */
+/* ============================================================================
+   FILE: customer/css/styles.css
+   WHAT IT DOES: Styles the entire Customer Storefront (homepage, shop catalog,
+                 product detail, shopping cart, 3-step QRPh checkout, tracking,
+                 about/services/contact pages, and mobile layout).
+   HOW TO SEARCH: Press Ctrl+F and search any [FEATURE: ...] tag below:
+     - [FEATURE: UI-SHARED]      Colors, cards, buttons, toasts, responsive layout
+     - [FEATURE: NAVIGATION]     Top navbar, Cart badge, mobile menu, site footer
+     - [FEATURE: HOMEPAGE]       Promo banner, hero, Featured Arrival spotlight
+     - [FEATURE: SHOP-FILTERS]   Search bar, category chips, product grid, filter modal
+     - [FEATURE: PRODUCT-DETAIL] Photo gallery, specs grid, stock badge
+     - [FEATURE: PRODUCT-COLORS] Color swatch buttons & quick color-picker modal
+     - [FEATURE: CART]           Cart items, checkboxes, quantity picker, empty cart
+     - [FEATURE: CHECKOUT]       Delivery vs Store Pickup cards, form validation
+     - [FEATURE: PROMO-CODE]     Promo code box, applied badge, discount row
+     - [FEATURE: QR-PAYMENT]     Step 3 QR card, countdown, lightbox, receipt upload
+     - [FEATURE: ORDER-TRACKING] Order confirmation & live status card
+     - [FEATURE: INQUIRIES]      Contact page map & inquiry form
+     - [FEATURE: STATIC-PAGES]   About Us & Warranty Services pages
+   ============================================================================ */
+
 *,
 *::before,
 *::after {
@@ -7,8 +27,9 @@
   box-sizing: border-box;
 }
 
+/* [FEATURE: UI-SHARED] Brand green/cream design tokens, typography, spacing, radii, shadows, and base resets. Connected: all customer/*.html */
 :root {
-  /* Brand Palette */
+
   --color-primary: #0f6b36;
   --color-primary-light: #19b35c;
   --color-surface: #e3efe7;
@@ -20,10 +41,8 @@
   --color-danger: #d01818;
   --color-warning-bg: #fcff9a;
 
-  /* Typography */
   --font-family: "Inter", sans-serif;
 
-  /* Spacing */
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 12px;
@@ -35,7 +54,6 @@
   --space-5xl: 40px;
   --space-6xl: 48px;
 
-  /* Radius */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 12px;
@@ -44,7 +62,6 @@
   --radius-3xl: 20px;
   --radius-full: 999px;
 
-  /* Shadow */
   --shadow-card: 0px 12px 32px rgba(0, 51, 26, 0.18);
   --shadow-confirm: 0px 12px 16px rgba(0, 51, 26, 0.18);
 }
@@ -96,7 +113,7 @@ ol {
   list-style: none;
 }
 
-/* ---------- Header / Navigation ---------- */
+/* [FEATURE: NAVIGATION] Sticky top navigation bar, logo, links, cart counter badge, and mobile menu toggle. Connected: all customer/*.html */
 .header {
   background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(18px) saturate(180%);
@@ -179,7 +196,6 @@ ol {
   transform: scale(1.35);
 }
 
-/* Mobile hamburger */
 .nav__toggle {
   display: none;
   flex-direction: column;
@@ -212,7 +228,7 @@ ol {
   transform: translateY(-7px) rotate(-45deg);
 }
 
-/* ---------- Page Body ---------- */
+/* [FEATURE: UI-SHARED] Shared page container, elevated content cards, title rows, and section dividers. Connected: all customer/*.html */
 .page-body {
   display: flex;
   flex-direction: column;
@@ -221,7 +237,6 @@ ol {
   overflow-x: hidden;
 }
 
-/* ---------- Card (Shared Panel) ---------- */
 .card {
   background: var(--color-white);
   border-radius: var(--radius-3xl);
@@ -246,7 +261,6 @@ ol {
   gap: 24px;
 }
 
-/* ---------- Title Row ---------- */
 .title-row {
   display: flex;
   align-items: baseline;
@@ -266,7 +280,6 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* ---------- Divider ---------- */
 .divider {
   background: var(--color-surface);
   height: 1px;
@@ -274,7 +287,7 @@ ol {
   flex-shrink: 0;
 }
 
-/* ---------- Toolbar (Search, Filter, Sort) ---------- */
+/* [FEATURE: SHOP-FILTERS] Shop search bar, filter/sort toolbar, category chips, and responsive product card grid. Connected: customer/shop.html | customer/index.html | customer/search.html */
 .toolbar {
   display: flex;
   gap: 12px;
@@ -344,7 +357,6 @@ ol {
   border-color: var(--color-primary);
 }
 
-/* ---------- Category Chips ---------- */
 .categories {
   display: flex;
   gap: 10px;
@@ -381,7 +393,6 @@ ol {
   color: var(--color-white);
 }
 
-/* ---------- Product Grid ---------- */
 .products {
   display: flex;
   flex-direction: column;
@@ -505,7 +516,7 @@ ol {
   padding-top: 6px;
 }
 
-/* ---------- Buttons ---------- */
+/* [FEATURE: UI-SHARED] Shared primary/secondary/add-to-cart buttons and catalog pagination controls. Connected: all customer/*.html */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -550,6 +561,8 @@ ol {
   padding: 12px 16px;
   width: 100%;
   margin-top: auto;
+  position: relative;
+  z-index: 2;
 }
 
 .btn--added {
@@ -565,7 +578,6 @@ ol {
   width: 100%;
 }
 
-/* ---------- Pagination ---------- */
 .pagination {
   display: flex;
   gap: 8px;
@@ -605,7 +617,7 @@ ol {
   background: #0b5a2d;
 }
 
-/* ---------- Cart ---------- */
+/* [FEATURE: CART] Shopping cart line items, checkboxes, quantity controls, and order summary sidebar. Connected: customer/cart.html | customer/checkout.html */
 .cart-content {
   display: flex;
   gap: 32px;
@@ -727,7 +739,6 @@ ol {
   opacity: 0.7;
 }
 
-/* ---------- Checkbox ---------- */
 .checkbox {
   width: 22px;
   height: 22px;
@@ -755,7 +766,6 @@ ol {
   font-size: 14px;
 }
 
-/* ---------- Order Summary ---------- */
 .order-summary {
   background: var(--color-surface);
   border-radius: var(--radius-2xl);
@@ -836,7 +846,7 @@ ol {
   white-space: nowrap;
 }
 
-/* ---------- Checkout ---------- */
+/* [FEATURE: CHECKOUT] Checkout layout, form groups, validation states, and textareas. Connected: customer/checkout.html */
 .checkout-content {
   display: flex;
   gap: 32px;
@@ -927,12 +937,21 @@ ol {
   box-shadow: 0 0 0 3px rgba(208, 24, 24, 0.12);
 }
 
+.checkout-section.has-error .form-error {
+  display: block;
+}
+
+.checkout-section.has-error .payment-option[data-payment] {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgba(208, 24, 24, 0.12);
+}
+
 .form-group.is-valid .form-input {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(15, 107, 54, 0.12);
 }
 
-/* ---------- Toast Notification ---------- */
+/* [FEATURE: UI-SHARED] Slide-in toast notification container and states. Connected: all customer/*.html */
 .toast-container {
   position: fixed;
   bottom: 28px;
@@ -1032,7 +1051,7 @@ ol {
   box-shadow: 0 0 0 3px rgba(15, 107, 54, 0.12);
 }
 
-/* ---------- Payment Options ---------- */
+/* [FEATURE: CHECKOUT] Payment method radio card styles on Checkout Step 2. Connected: customer/checkout.html */
 .payment-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1140,7 +1159,96 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* Proof of Payment Upload */
+/* [FEATURE: CHECKOUT] Home Delivery vs. Store Pickup toggle cards and pickup location box on Checkout Step 2. Connected: customer/checkout.html */
+.fulfillment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fulfillment-option {
+  align-items: flex-start;
+  padding: 14px 16px;
+}
+
+.fulfillment-option .payment-option__radio {
+  margin-top: 2px;
+}
+
+.fulfillment-option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fulfillment-option__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fulfillment-option__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.fulfillment-option__badge--free {
+  background: #e6f6ec;
+  color: #0f6b36;
+  border-color: #b7e4c7;
+}
+
+.pickup-info-card {
+  background: var(--color-surface);
+  border: 1.5px solid #b7e4c7;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pickup-info-card[hidden] {
+  display: none;
+}
+
+.pickup-info-card__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pickup-info-card__address {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-text-dark);
+  margin: 0;
+}
+
+.pickup-info-card__hours {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .fulfillment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* [FEATURE: QR-PAYMENT] Payment receipt upload dropzone, drag-and-drop states, and file preview on Checkout Step 3. Connected: customer/checkout.html */
 .proof-upload__header {
   display: flex;
   align-items: baseline;
@@ -1342,7 +1450,7 @@ ol {
   display: block;
 }
 
-/* Checkout Step 3: Payment Instructions & QR Ph */
+/* [FEATURE: QR-PAYMENT] Checkout Step 3 exact-amount banner, countdown, QRPh card, Save QR actions, enlarged QR lightbox, and step progress bar. Connected: customer/checkout.html */
 .payment-amount-banner {
   display: flex;
   align-items: center;
@@ -1585,7 +1693,6 @@ ol {
   flex: 1;
 }
 
-/* Enlarged QR Lightbox Modal */
 .qr-modal-overlay {
   position: fixed;
   inset: 0;
@@ -1725,7 +1832,6 @@ ol {
   }
 }
 
-/* ---------- Progress Bar ---------- */
 .progress {
   display: flex;
   align-items: center;
@@ -1761,7 +1867,7 @@ ol {
   width: 100%;
 }
 
-/* ---------- Empty Cart ---------- */
+/* [FEATURE: CART] Empty shopping cart state card. Connected: customer/cart-empty.html */
 .empty-cart {
   display: flex;
   flex-direction: column;
@@ -1808,7 +1914,7 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* ---------- Order Confirmation ---------- */
+/* [FEATURE: ORDER-TRACKING] Order confirmation and live order status tracking card. Connected: customer/order-confirmation.html */
 .confirmation {
   display: flex;
   flex-direction: column;
@@ -1890,7 +1996,7 @@ ol {
   font-weight: 600;
 }
 
-/* ---------- Product Detail ---------- */
+/* [FEATURE: PRODUCT-DETAIL] Single product layout, hero image, breadcrumb, pricing, description, and action buttons. Connected: customer/product-detail.html */
 .product-detail {
   display: flex;
   gap: 48px;
@@ -1983,6 +2089,7 @@ ol {
   font-size: 15px;
   color: var(--color-text-muted);
   line-height: 1.6;
+  white-space: pre-line;
 }
 
 .product-detail__qty-label {
@@ -1998,12 +2105,22 @@ ol {
   flex-wrap: wrap;
 }
 
+.product-detail__actions .btn--add-to-cart {
+  width: 227px;
+  font-size: 15px;
+  padding: 12px 16px;
+}
+
+.product-detail__actions .btn--secondary {
+  width: 180px;
+}
+
 .product-detail__warranty {
   font-size: 13px;
   color: var(--color-text-muted);
 }
 
-/* ---------- Search & Recommendations ---------- */
+/* [FEATURE: SHOP-FILTERS] Search page input row, recent/popular search chips, and recommended products grid. Connected: customer/search.html */
 .search-page .card__inner {
   gap: 28px;
 }
@@ -2135,7 +2252,15 @@ ol {
   gap: 24px;
 }
 
-/* ---------- Services ---------- */
+.recommended__grid > .product-row {
+  display: contents;
+}
+
+.recommended__grid > .store-state-box {
+  grid-column: 1 / -1;
+}
+
+/* [FEATURE: STATIC-PAGES] Warranty and store services policy banner, coverage cards, and reminder grid. Connected: customer/services.html */
 .services-panel {
   background: var(--color-surface);
   border-radius: var(--radius-3xl);
@@ -2299,9 +2424,7 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* Responsive breakpoints */
-
-/* Tablet: 768px - 1024px */
+/* [FEATURE: UI-SHARED] Tablet and mobile responsive breakpoints across storefront pages and mobile nav drawer. Connected: all customer/*.html */
 @media (max-width: 1024px) {
   .header {
     padding: 0 24px;
@@ -2336,6 +2459,10 @@ ol {
     flex-direction: column;
   }
 
+  .product-detail__media {
+    width: 100%;
+  }
+
   .product-detail__image {
     width: 100%;
     height: 300px;
@@ -2368,7 +2495,6 @@ ol {
   }
 }
 
-/* Mobile: < 768px */
 @media (max-width: 768px) {
   .header {
     padding: 0 16px;
@@ -2546,7 +2672,6 @@ ol {
   }
 }
 
-/* Small mobile: < 480px */
 @media (max-width: 480px) {
   .product-row {
     grid-template-columns: 1fr;
@@ -2572,7 +2697,7 @@ ol {
   }
 }
 
-/* ---------- About Us Page ---------- */
+/* [FEATURE: STATIC-PAGES] About page hero, store photo frame, history callout, and highlight cards. Connected: customer/about.html */
 .about-card {
   background: var(--color-white);
   border: 1.5px solid var(--color-text-muted);
@@ -2721,7 +2846,7 @@ ol {
   min-width: 180px;
 }
 
-/* ---------- Contact Us Page ---------- */
+/* [FEATURE: INQUIRIES] Contact page store details, embedded map, and customer inquiry form. Connected: customer/contact.html */
 .contact-card {
   background: var(--color-white);
   border: 1.5px solid var(--color-text-muted);
@@ -2898,7 +3023,7 @@ ol {
   }
 }
 
-/* ---------- Filter Modal Overlay & Popup ---------- */
+/* [FEATURE: SHOP-FILTERS] Popup filter modal for availability and max price filters. Connected: customer/shop.html */
 .filter-modal-overlay {
   position: fixed;
   inset: 0;
@@ -2940,7 +3065,7 @@ ol {
   justify-content: space-between;
 }
 
-/* Site footer */
+/* [FEATURE: NAVIGATION] Site footer with trust strip, brand info, navigation links, and Daet store details. Connected: all customer/*.html */
 .site-footer {
   background: var(--color-white);
   color: var(--color-text-dark);
@@ -3102,13 +3227,12 @@ ol {
   }
 }
 
-/* Homepage sections: Hero spotlight, Popular products, Why NIHAYA */
+/* [FEATURE: HOMEPAGE] Homepage promo banner, hero section, featured spotlight, category tiles, skeleton loader, and Why NIHAYA grid. Connected: customer/index.html */
 .home-card {
   padding: 0;
   overflow: hidden;
 }
 
-/* ---------- Live Marketing Banner ---------- */
 .home-promo-banner {
   display: flex;
   align-items: center;
@@ -3170,7 +3294,6 @@ ol {
   }
 }
 
-/* ---------- Hero ---------- */
 .hero {
   padding: 56px 48px 48px;
   background:
@@ -3261,7 +3384,6 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* Featured product spotlight */
 .hero__showcase {
   display: flex;
   flex-direction: column;
@@ -3303,6 +3425,8 @@ ol {
 .spotlight__desc {
   font-size: 13.5px;
   color: #cde4d6;
+  line-height: 1.5;
+  white-space: pre-line;
   margin-bottom: 10px;
 }
 
@@ -3312,7 +3436,6 @@ ol {
   color: var(--color-warning-bg);
 }
 
-/* Category tiles */
 .hero__cats {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3353,7 +3476,6 @@ ol {
   color: var(--color-text-muted);
 }
 
-/* ---------- Popular section ---------- */
 .home-section {
   padding: 48px;
 }
@@ -3384,7 +3506,6 @@ ol {
   text-decoration: underline;
 }
 
-/* Skeleton placeholders while data loads */
 .product-card--skeleton {
   min-height: 320px;
   cursor: default;
@@ -3407,7 +3528,6 @@ ol {
   }
 }
 
-/* ---------- Why NIHAYA ---------- */
 .why {
   padding: 44px 48px 48px;
   background: #f8faf8;
@@ -3457,12 +3577,10 @@ ol {
   line-height: 1.5;
 }
 
-/* Homepage footer sits right after the card */
 body[data-page="home"] .site-footer {
   margin-top: 0;
 }
 
-/* ---------- Responsive ---------- */
 @media (max-width: 960px) {
   .hero__grid {
     grid-template-columns: 1fr;
@@ -3490,7 +3608,6 @@ body[data-page="home"] .site-footer {
   }
 }
 
-/* Respect users who turn off animations */
 @media (prefers-reduced-motion: reduce) {
   .product-card--skeleton {
     animation: none;
@@ -3502,7 +3619,7 @@ body[data-page="home"] .site-footer {
   }
 }
 
-/* ---------- Live Database Product Detail Media & Specs ---------- */
+/* [FEATURE: PRODUCT-DETAIL] Product gallery thumbnails, stock metadata, in-the-box callout, tech specs grid, and empty/error state box. Connected: customer/product-detail.html | customer/shop.html */
 .product-detail__media {
   display: flex;
   flex-direction: column;
@@ -3594,11 +3711,14 @@ body[data-page="home"] .site-footer {
 
 .spotlight__thumb {
   width: 100%;
-  height: 128px;
+  height: 180px;
   border-radius: 12px;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  padding: 10px;
   margin-bottom: 10px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .store-state-box {
@@ -3618,5 +3738,265 @@ body[data-page="home"] .site-footer {
 .store-state-box__desc {
   font-size: 15px;
   margin-bottom: 16px;
+}
+
+/* [FEATURE: PRODUCT-COLORS] Color swatch selector pills on Product Detail and color/unavailable badges in Cart. Connected: customer/product-detail.html | customer/cart.html */
+.product-detail__colors {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.color-options-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.color-option-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-border, #d5e2da);
+  background: var(--color-white);
+  color: var(--color-text-dark);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.color-option-btn:hover {
+  border-color: var(--color-primary);
+  background: #f4faf6;
+}
+
+.color-option-btn--selected {
+  border-color: var(--color-primary);
+  background: #edf7f1;
+  color: var(--color-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(15, 107, 54, 0.15);
+}
+
+.color-option-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.product-detail__colors.has-error .form-error {
+  display: block;
+}
+
+.product-detail__colors.has-error .color-option-btn {
+  border-color: var(--color-danger);
+}
+
+.cart-item__color {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-primary);
+  margin-top: 2px;
+}
+
+.cart-item--unavailable {
+  opacity: 0.68;
+}
+
+.cart-item__unavailable-badge {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: #fde8e8;
+  color: var(--color-danger);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.checkbox--disabled,
+.quantity-control--disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* [FEATURE: PRODUCT-COLORS] Quick color-picker modal triggered from multi-color product cards. Connected: customer/shop.html | customer/index.html | customer/search.html */
+.quick-color-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(18, 48, 31, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.quick-color-modal__box {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-white);
+  border-radius: var(--radius-2xl);
+  padding: 22px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quick-color-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quick-color-modal__prod {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.quick-color-modal__img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: var(--color-surface);
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.quick-color-modal__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-dark);
+}
+
+.quick-color-modal__price {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-top: 2px;
+}
+
+.quick-color-modal__close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.quick-color-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quick-color-modal__body.has-error .form-error {
+  display: block;
+}
+
+.quick-color-modal__body.has-error .color-option-btn {
+  border-color: var(--color-danger);
+}
+
+.quick-color-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* [FEATURE: PROMO-CODE] Promo code input, Apply/Remove controls, applied badge, and discount row in Checkout summary. Connected: customer/checkout.html */
+.checkout-promo-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.checkout-promo-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.checkout-promo-input {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+
+.checkout-promo-btn {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.checkout-promo-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #edf7f1;
+  border: 1px solid #cce7d6;
+}
+
+.checkout-promo-applied__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.checkout-promo-applied__badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-white);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.checkout-promo-applied__desc {
+  font-size: 12.5px;
+  color: var(--color-text-dark);
+  font-weight: 500;
+}
+
+.checkout-promo-remove {
+  background: none;
+  border: none;
+  color: var(--color-danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.checkout-promo-remove:hover {
+  text-decoration: underline;
+}
+
+.order-summary__row--discount .order-summary__label,
+.order-summary__row--discount .order-summary__value {
+  color: var(--color-primary);
+  font-weight: 600;
 }
 

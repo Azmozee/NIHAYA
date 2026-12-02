@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/search.html] Dedicated search page with keyword input, recent searches, popular categories, and recommended products. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: SHOP-FILTERS] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="search">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -31,11 +34,10 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body search-page">
       <div class="card">
         <div class="card__inner">
-          <!-- Heading -->
+
           <div class="search-heading">
             <span class="search-heading__breadcrumb">Shop / Search</span>
             <h1 class="search-heading__title">What are you looking for?</h1>
@@ -44,7 +46,7 @@
             </p>
           </div>
 
-          <!-- Search Row -->
+          <!-- [FEATURE: SHOP-FILTERS] Keyword search input redirecting to filtered shop catalog. Connected: customer/js/shop.js -->
           <div class="search-row">
             <input
               type="text"
@@ -57,7 +59,7 @@
             </button>
           </div>
 
-          <!-- Recent Searches -->
+          <!-- [FEATURE: SHOP-FILTERS] Saved recent search history chips with clear action. Connected: customer/js/shop.js -->
           <div class="recent-searches">
             <div class="recent-searches__header">
               <h2 class="recent-searches__title">Recent searches</h2>
@@ -78,29 +80,30 @@
             </div>
           </div>
 
-          <!-- Popular Searches -->
           <div class="popular-searches">
             <h2 class="popular-searches__title">Popular searches</h2>
+
+            <!-- [FEATURE: SHOP-FILTERS] Quick category filter chips linking to shop results. Connected: customer/js/shop.js -->
             <div class="categories">
-              <button class="chip" data-category="cellphones" type="button">
+              <button class="chip" data-category="cellphone" type="button">
                 Cellphones
               </button>
-              <button class="chip" data-category="laptops" type="button">
+              <button class="chip" data-category="laptop" type="button">
                 Laptops
               </button>
-              <button class="chip" data-category="earbuds" type="button">
-                Earbuds
+              <button class="chip" data-category="airbuds" type="button">
+                Airbuds
               </button>
-              <button class="chip" data-category="chargers" type="button">
+              <button class="chip" data-category="charger" type="button">
                 Chargers
               </button>
-              <button class="chip" data-category="powerbanks" type="button">
+              <button class="chip" data-category="powerbank" type="button">
                 Powerbanks
               </button>
             </div>
           </div>
 
-          <!-- Recommended -->
+          <!-- [FEATURE: SHOP-FILTERS] Recommended products grid loaded from live catalog. Connected: customer/js/shop.js | /api/public/products -->
           <div class="recommended">
             <div class="recommended__heading">
               <h2 class="recommended__title">Recommended for you</h2>
@@ -118,7 +121,8 @@
         </div>
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -226,6 +230,8 @@
       </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/shop.js"></script>
   </body>
 </html>
+

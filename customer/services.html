@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/services.html] Customer services page detailing NIHAYA warranty coverage, 3-day replacement policy, and claim reminders. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: STATIC-PAGES] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="services">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -31,10 +34,11 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body">
+
+      <!-- [FEATURE: STATIC-PAGES] Warranty & replacement policy banner, coverage cards, and claim reminders. -->
       <div class="services-panel">
-        <!-- Heading -->
+
         <div class="services-heading">
           <span class="services-heading__breadcrumb">Home / Services</span>
           <h1 class="services-heading__title">Customer Services</h1>
@@ -43,7 +47,6 @@
           </p>
         </div>
 
-        <!-- Policy Banner -->
         <div class="policy-banner">
           <h2 class="policy-banner__title">
             Warranty &amp; Replacement Policy
@@ -54,7 +57,6 @@
           </p>
         </div>
 
-        <!-- Coverage Cards -->
         <div class="coverage-cards">
           <div class="coverage-card">
             <div class="coverage-card__accent"></div>
@@ -87,7 +89,6 @@
           </div>
         </div>
 
-        <!-- Reminders -->
         <div class="reminders">
           <h2 class="reminders__title">Important reminders</h2>
           <div class="reminder-row">
@@ -118,7 +119,8 @@
         </p>
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -221,7 +223,7 @@
         </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
   </body>
 </html>
 

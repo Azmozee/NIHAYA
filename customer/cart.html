@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/cart.html] Shopping cart page with selectable items, color tags, quantity controls, and order summary. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: CART] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="cart">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -33,11 +36,10 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body">
       <div class="card card--medium">
         <div class="card__inner">
-          <!-- Title Row -->
+
           <div class="title-row">
             <h1 class="title-row__heading">Your Cart</h1>
             <span class="title-row__subtitle">0 items</span>
@@ -45,12 +47,12 @@
 
           <div class="divider"></div>
 
-          <!-- Cart Content -->
           <div class="cart-content">
-            <!-- Items injected dynamically by renderCartPage() -->
+
+            <!-- [FEATURE: CART] Selectable cart items synced with live prices and stock. Connected: customer/js/cart.js | /api/public/products -->
             <div class="cart-items"></div>
 
-            <!-- Order Summary -->
+            <!-- [FEATURE: CART] Selected item count, subtotal, shipping fee, total, and Checkout CTA. Connected: customer/js/cart.js -->
             <div class="order-summary">
               <h2 class="order-summary__title">Order Summary</h2>
               <div class="order-summary__row">
@@ -66,7 +68,7 @@
                 >
               </div>
               <div class="order-summary__row">
-                <span class="order-summary__label">Shipping Fee (LBC)</span>
+                <span class="order-summary__label" data-summary="shipping-label">Shipping Fee (LBC)</span>
                 <span class="order-summary__value" data-summary="shipping"
                   >₱0</span
                 >
@@ -89,7 +91,8 @@
         </div>
       </div>
     </main>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -197,6 +200,8 @@
       </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/cart.js"></script>
   </body>
 </html>
+

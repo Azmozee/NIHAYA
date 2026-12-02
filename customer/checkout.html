@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: customer/checkout.html] Three-step checkout: contact email, delivery or pickup + promo code, and QR Ph payment with proof upload. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: CHECKOUT] [FEATURE: QR-PAYMENT] [FEATURE: PROMO-CODE] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +15,8 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body data-page="checkout">
-    <!-- Header -->
+
+    <!-- [FEATURE: NAVIGATION] Storefront top navbar and live cart counter badge. Connected: customer/js/shared.js -->
     <header class="header">
       <a href="index.html" class="header__logo">
         <img src="assets/images/nihaya-logo.png" alt="NIHAYA" />
@@ -33,12 +36,12 @@
       </nav>
     </header>
 
-    <!-- Body -->
     <main class="page-body">
-      <!--GUEST CONTACT EMAIL-->
+
+      <!-- [FEATURE: CHECKOUT] Step 1: Contact email address entry and validation. Connected: customer/js/checkout.js -->
       <div class="card card--small" id="checkout-step-1">
         <div class="card__inner">
-          <!-- Title Row with Progress -->
+
           <div class="title-row--checkout">
             <h1 class="title-row__heading">Checkout</h1>
             <div class="progress">
@@ -58,7 +61,6 @@
 
           <div class="divider"></div>
 
-          <!-- Contact Email Intro -->
           <div style="display: flex; flex-direction: column; gap: 8px">
             <h2
               style="
@@ -74,7 +76,6 @@
             </p>
           </div>
 
-          <!-- Email Field -->
           <div class="form-group form-group--full" id="contact-email-group">
             <label class="form-label" for="contact-email-input"
               >Email address *</label
@@ -93,7 +94,6 @@
             >
           </div>
 
-          <!-- Actions -->
           <button
             class="btn btn--primary btn--full"
             id="btn-step-1-continue"
@@ -107,10 +107,9 @@
         </div>
       </div>
 
-      <!--DELIVERY & PAYMENT-->
       <div class="card card--medium" id="checkout-step-2" style="display: none">
         <div class="card__inner">
-          <!-- Title Row with Progress -->
+
           <div class="title-row--checkout">
             <h1 class="title-row__heading">Checkout</h1>
             <div class="progress">
@@ -127,11 +126,11 @@
 
           <div class="divider"></div>
 
-          <!-- Checkout Content -->
           <div class="checkout-content">
-            <!-- Form Details -->
+
+            <!-- [FEATURE: CHECKOUT] Step 2: Customer contact summary, delivery/pickup fields, and notes. Connected: customer/js/checkout.js -->
             <div class="checkout-form">
-              <!-- Customer Email Badge / Change -->
+
               <div
                 style="
                   background: var(--color-surface);
@@ -170,9 +169,78 @@
                 </button>
               </div>
 
-              <!-- Delivery Details -->
+              <!-- [FEATURE: CHECKOUT] Fulfillment selector: LBC Delivery vs Free Store Pickup (Daet). Connected: customer/js/checkout.js -->
+              <div class="checkout-section" id="fulfillment-method-section">
+                <h2 class="checkout-section__title">Fulfillment method</h2>
+                <div
+                  class="fulfillment-grid"
+                  role="radiogroup"
+                  aria-label="Choose delivery or store pickup"
+                >
+                  <div
+                    class="payment-option payment-option--selected fulfillment-option"
+                    id="fulfillment-option-delivery"
+                    data-delivery="delivery"
+                    role="radio"
+                    aria-checked="true"
+                    tabindex="0"
+                  >
+                    <div class="payment-option__radio" aria-hidden="true"></div>
+                    <div class="payment-option__body">
+                      <div class="fulfillment-option__top">
+                        <span
+                          class="payment-option__label"
+                          id="checkout-delivery-label"
+                          >Delivery (LBC)</span
+                        >
+                        <span
+                          class="fulfillment-option__badge"
+                          id="checkout-delivery-fee-badge"
+                          >₱250</span
+                        >
+                      </div>
+                      <span class="payment-option__desc">
+                        Shipped directly to your delivery address via LBC.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    class="payment-option fulfillment-option"
+                    id="fulfillment-option-pickup"
+                    data-delivery="pickup"
+                    role="radio"
+                    aria-checked="false"
+                    tabindex="0"
+                  >
+                    <div class="payment-option__radio" aria-hidden="true"></div>
+                    <div class="payment-option__body">
+                      <div class="fulfillment-option__top">
+                        <span
+                          class="payment-option__label"
+                          id="checkout-pickup-label"
+                          >Store Pickup (Daet)</span
+                        >
+                        <span
+                          class="fulfillment-option__badge fulfillment-option__badge--free"
+                          >FREE</span
+                        >
+                      </div>
+                      <span
+                        class="payment-option__desc"
+                        id="checkout-pickup-desc"
+                      >
+                        Pick up your order at our Daet showroom — ₱0 shipping.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="checkout-section">
-                <h2 class="checkout-section__title">Delivery details</h2>
+                <h2 class="checkout-section__title" id="checkout-details-heading">
+                  Delivery details
+                </h2>
                 <div class="form-row">
                   <div class="form-group">
                     <label class="form-label" for="fullname">Full name *</label>
@@ -204,7 +272,10 @@
                   </div>
                 </div>
 
-                <div class="form-group form-group--full">
+                <div
+                  class="form-group form-group--full"
+                  id="delivery-address-group"
+                >
                   <label class="form-label" for="address"
                     >Delivery address *</label
                   >
@@ -219,6 +290,21 @@
                   <span class="form-error">Enter your complete delivery address (at least 5 characters)</span>
                 </div>
 
+                <div class="pickup-info-card" id="pickup-location-card" hidden>
+                  <div class="pickup-info-card__title">
+                    Pickup Store Location
+                  </div>
+                  <p
+                    class="pickup-info-card__address"
+                    id="pickup-location-address"
+                  >
+                    Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte
+                  </p>
+                  <p class="pickup-info-card__hours" id="pickup-location-hours">
+                    Hours: Mon – Sun, 9:00 AM – 9:00 PM
+                  </p>
+                </div>
+
                 <div class="form-group form-group--full">
                   <label class="form-label" for="notes">Notes (optional)</label>
                   <textarea
@@ -230,14 +316,14 @@
                 </div>
               </div>
 
-              <!-- Payment Method -->
-              <div class="checkout-section">
-                <h2 class="checkout-section__title">Payment method</h2>
+              <!-- [FEATURE: QR-PAYMENT] QR Ph / InstaPay payment method selection required before Step 3. Connected: customer/js/checkout.js -->
+              <div class="checkout-section" id="payment-method-section">
+                <h2 class="checkout-section__title">Payment method *</h2>
                 <div
-                  class="payment-option payment-option--selected payment-option--qr"
+                  class="payment-option payment-option--qr"
                   data-payment="qrph"
                   role="radio"
-                  aria-checked="true"
+                  aria-checked="false"
                   tabindex="0"
                 >
                   <div class="payment-option__radio" aria-hidden="true"></div>
@@ -267,67 +353,26 @@
                     <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6" />
                   </svg>
                 </div>
+                <span class="form-error" id="payment-method-error" role="alert"
+                  >Please select the QR Ph / InstaPay payment method to continue.</span
+                >
               </div>
             </div>
 
-            <!-- Order Summary -->
+            <!-- [FEATURE: PROMO-CODE] Live order summary, promo code input, discount display, and grand total. Connected: customer/js/checkout.js | /api/public/promotions/validate -->
             <div class="order-summary">
               <h2 class="order-summary__title">Order Summary</h2>
-
-              <div class="order-summary__item">
-                <div class="order-summary__thumb"></div>
-                <span class="order-summary__item-name">Smartphone X × 1</span>
-                <span class="order-summary__item-price">₱12,990</span>
-              </div>
-              <div class="order-summary__item">
-                <div class="order-summary__thumb"></div>
-                <span class="order-summary__item-name"
-                  >Galaxy A Series × 1</span
-                >
-                <span class="order-summary__item-price">₱9,490</span>
-              </div>
-
-              <div class="divider"></div>
-
-              <div class="order-summary__row">
-                <span class="order-summary__label">Subtotal</span>
-                <span class="order-summary__value">₱22,480</span>
-              </div>
-              <div class="order-summary__row">
-                <span class="order-summary__label">Shipping Fee (LBC)</span>
-                <span class="order-summary__value">₱250</span>
-              </div>
-
-              <div class="divider"></div>
-
-              <div class="order-summary__row order-summary__total">
-                <span class="order-summary__label">Total</span>
-                <span class="order-summary__value">₱22,730</span>
-              </div>
-
-              <button
-                class="btn btn--primary btn--full"
-                data-action="place-order"
-                type="button"
-              >
-                Place Order
-              </button>
-              <button
-                class="btn btn--secondary btn--full"
-                id="btn-back-to-step-1"
-                type="button"
-              >
-                Back
-              </button>
+              <p style="font-size: 14px; color: var(--color-text-muted)">
+                Loading order summary…
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- STEP 3: COMPLETE PAYMENT & PROOF UPLOAD -->
       <div class="card card--medium" id="checkout-step-3" style="display: none">
         <div class="card__inner">
-          <!-- Title Row with Progress -->
+
           <div class="title-row--checkout">
             <h1 class="title-row__heading" id="payment-step-heading">
               Pay with QR Ph
@@ -344,12 +389,12 @@
 
           <div class="divider"></div>
 
-          <!-- Amount Banner -->
+          <!-- [FEATURE: QR-PAYMENT] Step 3: Exact amount banner, 15-minute timer, QR Ph code, and Save/Enlarge QR buttons. Connected: customer/js/checkout.js -->
           <div class="payment-amount-banner">
             <div>
               <span class="payment-amount-banner__label">Total Payment</span>
               <span class="payment-amount-banner__note">
-                Includes ₱250 LBC shipping · Pay within
+                <span id="payment-shipping-note">Includes ₱250 Delivery (LBC)</span> · Pay within
                 <strong id="payment-countdown">14:59</strong>
               </span>
             </div>
@@ -357,7 +402,7 @@
               <strong
                 class="payment-amount-banner__value"
                 id="payment-step-total"
-                >₱22,730</strong
+                >₱0</strong
               >
               <button
                 type="button"
@@ -369,9 +414,8 @@
             </div>
           </div>
 
-          <!-- 2-Column Payment + Upload Layout -->
           <div class="payment-step-grid">
-            <!-- Left: QR Ph / InstaPay Code -->
+
             <div class="payment-qr-col">
               <div class="payment-qr-col__merchant">
                 <strong
@@ -434,7 +478,6 @@
               </p>
             </div>
 
-            <!-- Right: How to Pay + Proof of Payment Upload -->
             <div class="payment-proof-col">
               <div class="payment-how">
                 <h2 class="payment-how__title">How to pay</h2>
@@ -450,7 +493,7 @@
                     <span class="payment-how__num">2.</span>
                     <span
                       >Transfer the exact amount of
-                      <strong id="payment-how-total">₱22,730</strong> to NIHAYA
+                      <strong id="payment-how-total">₱0</strong> to NIHAYA
                       Cellphone &amp; Accessories.</span
                     >
                   </li>
@@ -466,6 +509,7 @@
 
               <div class="divider"></div>
 
+              <!-- [FEATURE: QR-PAYMENT] Proof of payment upload (PNG/JPG/WEBP/PDF), preview, and Confirm & Submit Order button. Connected: customer/js/checkout.js | /api/public/orders -->
               <div class="checkout-section" id="proof-of-payment-section">
                 <div class="proof-upload__header">
                   <h2 class="checkout-section__title">
@@ -568,7 +612,7 @@
       </div>
     </main>
 
-    <!-- Enlarged QR Code Lightbox Modal -->
+    <!-- [FEATURE: QR-PAYMENT] Enlarged QR Ph lightbox modal for scanning or saving the code. Connected: customer/js/checkout.js -->
     <div
       class="qr-modal-overlay"
       id="qr-lightbox-modal"
@@ -618,7 +662,7 @@
 
         <div class="qr-modal__total-row">
           <span>Total Payment</span>
-          <strong id="qr-modal-total">₱22,730</strong>
+          <strong id="qr-modal-total">₱0</strong>
         </div>
 
         <button
@@ -643,7 +687,8 @@
         </button>
       </div>
     </div>
-    <!-- Site Footer -->
+
+    <!-- [FEATURE: NAVIGATION] Site footer with trust badges, quick links, and Daet showroom details. -->
     <footer class="site-footer">
       <div class="footer-trust">
         <div class="footer-trust__item">
@@ -751,6 +796,8 @@
       </div>
     </footer>
 
-    <script src="js/app.js"></script>
+    <script src="js/shared.js"></script>
+    <script src="js/checkout.js"></script>
   </body>
 </html>
+

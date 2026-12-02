@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- [FILE: admin/customers.html] Admin customers directory and Contact Us inquiries inbox. -->
+<!-- TAGS: [FEATURE: NAVIGATION] [FEATURE: CUSTOMERS-ADMIN] [FEATURE: INQUIRIES] -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -17,13 +19,12 @@
     <div id="app-shell" class="app-shell">
       <div id="mobile-backdrop" class="mobile-backdrop hidden"></div>
 
-      <!-- Left Forest-Green Sidebar Navigation -->
+      <!-- [FEATURE: NAVIGATION] Admin sidebar navigation with live inquiry/order badges and storefront link. Connected: admin/js/shared.js -->
       <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
         <button id="mobile-close-btn" type="button" class="mobile-close-btn mobile-only" aria-label="Close navigation">
           <i data-lucide="x"></i>
         </button>
 
-        <!-- Nihaya Logo at Top of Sidebar -->
         <a href="./dashboard.html" class="sidebar-brand" aria-label="NIHAYA Dashboard">
           <img src="./assets/images/nihaya-logo.png" alt="NIHAYA" />
         </a>
@@ -40,6 +41,7 @@
           <a href="./customers.html" class="nav-pill active" data-page="customers">
             <i data-lucide="users"></i>
             <span>Customers</span>
+            <span class="nav-badge hidden" data-badge="customers"></span>
           </a>
           <a href="./marketing.html" class="nav-pill" data-page="marketing">
             <i data-lucide="shopping-bag"></i>
@@ -48,12 +50,21 @@
           <a href="./orders.html" class="nav-pill" data-page="orders">
             <i data-lucide="shopping-cart"></i>
             <span>Orders</span>
+            <span class="nav-badge hidden" data-badge="orders"></span>
           </a>
         </nav>
+
+        <div class="sidebar-footer">
+          <a href="/customer/index.html" target="_blank" rel="noopener noreferrer" class="sidebar-storefront-link">
+            <i data-lucide="external-link"></i>
+            <span>View Storefront</span>
+          </a>
+        </div>
       </aside>
 
       <div class="main-wrap">
-        <!-- Top White Header Bar & Admin Profile Dropdown -->
+
+        <!-- [FEATURE: NAVIGATION] Topbar with page title, mobile menu toggle, and admin profile/logout popover. Connected: admin/js/shared.js -->
         <header class="topbar" id="topbar">
           <div class="topbar-left">
             <button
@@ -66,7 +77,7 @@
             >
               <i data-lucide="menu"></i>
             </button>
-            <span class="topbar-title">Dashboard</span>
+            <span class="topbar-title">Customers</span>
           </div>
 
           <div class="topbar-right">
@@ -98,12 +109,12 @@
           </div>
         </header>
 
-        <!-- Dynamic Page Content (rendered by js/app.js) -->
+        <!-- [FEATURE: CUSTOMERS-ADMIN] Dynamic container for Customers directory and Contact Us inquiries tabs. Connected: admin/js/customers.js | /api/customers -->
         <main id="page-root" class="page-root"></main>
       </div>
     </div>
 
-    <!-- Shared Modal Overlay (Customer Details, Order Details, Forms) -->
+    <!-- [FEATURE: INQUIRIES] Modal shell for customer history and Contact Us inquiry replies. Connected: admin/js/customers.js | /api/admin/inquiries -->
     <div id="modal-root" class="modal-overlay hidden" role="dialog" aria-modal="true">
       <div class="modal-backdrop" data-modal-close></div>
       <div id="modal-box" class="modal-box">
@@ -121,7 +132,7 @@
       </div>
     </div>
 
-    <!-- Confirmation Dialog for Destructive Actions -->
+    <!-- [FEATURE: CUSTOMERS-ADMIN] Confirmation dialog for deleting customer or inquiry records. Connected: admin/js/shared.js -->
     <div id="confirm-root" class="modal-overlay hidden" role="alertdialog" aria-modal="true">
       <div class="modal-backdrop" data-confirm-close></div>
       <div class="modal-box modal-sm">
@@ -141,10 +152,10 @@
       </div>
     </div>
 
-    <!-- Toast Notification Container -->
     <div id="toast-container" class="toast-container"></div>
 
-    <!-- Single backend-ready application script -->
-    <script src="./js/app.js"></script>
+    <script src="./js/shared.js"></script>
+    <script src="./js/customers.js"></script>
   </body>
 </html>
+
