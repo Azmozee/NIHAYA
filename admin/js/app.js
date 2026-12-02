@@ -75,6 +75,7 @@
       ACCOUNT_PROFILE: '/account/profile',
       ACCOUNT_PASSWORD: '/account/password',
       PAYMENT_SETTINGS: '/settings/payment',
+      NOTIFICATION_COUNTS: '/notifications/counts',
     }),
   });
 
@@ -466,7 +467,9 @@
 
     async updateStatus(id, status, extra = {}) {
       const payload = Object.assign({ status }, extra);
-      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, payload);
+      const res = await api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, payload);
+      window.NIHAYA.app?.refreshBadges?.();
+      return res;
     },
 
     async updateTracking(id, { courier, trackingNumber }) {
@@ -477,9 +480,11 @@
     },
 
     async updatePaymentStatus(id, paymentStatus) {
-      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/payment-status`, {
+      const res = await api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/payment-status`, {
         paymentStatus,
       });
+      window.NIHAYA.app?.refreshBadges?.();
+      return res;
     },
 
     exportUrl(filters = {}) {
@@ -503,15 +508,21 @@
     },
 
     async updateStatus(id, status) {
-      return api().patch(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/status`, { status });
+      const res = await api().patch(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/status`, { status });
+      window.NIHAYA.app?.refreshBadges?.();
+      return res;
     },
 
     async reply(id, payload) {
-      return api().post(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/reply`, payload);
+      const res = await api().post(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}/reply`, payload);
+      window.NIHAYA.app?.refreshBadges?.();
+      return res;
     },
 
     async remove(id) {
-      return api().del(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}`);
+      const res = await api().del(`${cfg().ENDPOINTS.INQUIRIES}/${encodeURIComponent(id)}`);
+      window.NIHAYA.app?.refreshBadges?.();
+      return res;
     },
   };
 
@@ -577,6 +588,12 @@
     },
   };
 
+  const notificationsService = {
+    async getCounts() {
+      return api().get(cfg().ENDPOINTS.NOTIFICATION_COUNTS);
+    },
+  };
+
   window.NIHAYA = window.NIHAYA || {};
   window.NIHAYA.services = {
     dashboard: dashboardService,
@@ -587,6 +604,7 @@
     inquiries: inquiryService,
     marketing: marketingService,
     account: accountService,
+    notifications: notificationsService,
   };
 })();
 
@@ -4788,8 +4806,36 @@
       mobileMenuBtn?.setAttribute('aria-expanded', 'false');
     }
 
-    /** Syncs topbar admin profile name, role, and uploaded profile photo from the authenticated admin account. */
+    /** Updates sidebar unread inquiry & pending order notification badges from /api/notifications/counts. */
+    async function syncSidebarBadges() {
+      try {
+        const counts = await services.notifications.getCounts();
+        const setBadge = (key, count, singularLabel) => {
+          const el = document.querySelector(`[data-badge="${key}"]`);
+          if (!el) return;
+          const n = Math.max(0, Number(count) || 0);
+          if (n > 0) {
+            el.textContent = n > 99 ? '99+' : String(n);
+            el.title = `${n} ${singularLabel}${n === 1 ? '' : 's'}`;
+            el.setAttribute('aria-label', el.title);
+            el.classList.remove('hidden');
+          } else {
+            el.textContent = '';
+            el.removeAttribute('title');
+            el.removeAttribute('aria-label');
+            el.classList.add('hidden');
+          }
+        };
+        setBadge('customers', counts?.unreadInquiries, 'unread inquiry');
+        setBadge('orders', counts?.pendingOrders, 'pending order');
+      } catch {
+        // fail silently so navigation remains uninterrupted
+      }
+    }
+
+    /** Syncs topbar admin profile name, role, uploaded profile photo, and sidebar notification badges. */
     async function syncShell() {
+      syncSidebarBadges();
       try {
         const user = auth.getUser() || (await services.account.getProfile());
         if (!user) return;
@@ -4816,6 +4862,17 @@
       }
     }
 
+    const PAGE_TITLES = {
+      dashboard: 'Dashboard',
+      products: 'Products',
+      'products-all': 'All Products',
+      'add-product': 'Product Editor',
+      customers: 'Customers',
+      marketing: 'Marketing',
+      orders: 'Orders',
+      account: 'My Account',
+    };
+
     function resolvePageKey() {
       const bodyPage = document.body?.dataset?.page || 'dashboard';
       const params = new URLSearchParams(window.location.search);
@@ -4833,11 +4890,17 @@
         link.classList.toggle('active', link.dataset.page === activeNav);
       });
 
+      const titleEl = document.querySelector('.topbar-title');
+      if (titleEl && PAGE_TITLES[key]) {
+        titleEl.textContent = PAGE_TITLES[key];
+      }
+
       const renderer = pages[key] || pages.dashboard;
       if (typeof renderer === 'function') {
         renderer(pageRoot);
       }
       if (!skipShellSync) syncShell();
+      else syncSidebarBadges();
       UI.refreshIcons();
     }
 
@@ -4897,6 +4960,7 @@
     window.NIHAYA.app = {
       refreshCurrentPage,
       syncShell,
+      refreshBadges: syncSidebarBadges,
     };
 
     refreshCurrentPage();

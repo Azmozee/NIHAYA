@@ -1505,6 +1505,34 @@ async function handleApiRequest(req, res, parsedUrl) {
       });
     }
 
+    // --- Sidebar Notification Counts (Unread Inquiries, Pending Orders, Pending Payments, Low Stock) ---
+    if (method === 'GET' && pathname === '/api/notifications/counts') {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const unreadInquiries =
+        Number(db.prepare("SELECT COUNT(*) AS count FROM inquiries WHERE status = 'Unread'").get()?.count) || 0;
+      const pendingOrders =
+        Number(db.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'Pending'").get()?.count) || 0;
+      const pendingPayments =
+        Number(
+          db
+            .prepare(
+              "SELECT COUNT(*) AS count FROM orders WHERE status != 'Cancelled' AND payment_status != 'Paid'"
+            )
+            .get()?.count
+        ) || 0;
+      const lowStock =
+        Number(db.prepare('SELECT COUNT(*) AS count FROM products WHERE stock > 0 AND stock <= 9').get()?.count) || 0;
+
+      return sendJson(req, res, 200, {
+        unreadInquiries,
+        pendingOrders,
+        pendingPayments,
+        lowStock,
+      });
+    }
+
     // --- Admin Account Profile & Password (role/roleCode strictly non-editable to prevent privilege escalation) ---
     if (pathname === '/api/account/profile') {
       if (method === 'GET') {
