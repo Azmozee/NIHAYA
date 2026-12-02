@@ -481,8 +481,8 @@
   };
 
   const inquiryService = {
-    async list() {
-      return api().get(cfg().ENDPOINTS.INQUIRIES);
+    async list(filters = {}) {
+      return api().get(cfg().ENDPOINTS.INQUIRIES, { query: filters });
     },
 
     async updateStatus(id, status) {
@@ -1007,6 +1007,54 @@
     closeModal();
   });
 
+  /** Renders a responsive pagination bar for server-paginated admin tables. */
+  function paginationHTML({ page = 1, totalPages = 1, total = 0, limit = 10, attr = 'data-page-num' } = {}) {
+    if (total === 0) return '';
+    const start = (page - 1) * limit + 1;
+    const end = Math.min(total, page * limit);
+    const pages = [];
+    const windowSize = 2;
+    const from = Math.max(1, page - windowSize);
+    const to = Math.min(totalPages, page + windowSize);
+    if (from > 1) {
+      pages.push(1);
+      if (from > 2) pages.push('...');
+    }
+    for (let i = from; i <= to; i++) pages.push(i);
+    if (to < totalPages) {
+      if (to < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+
+    return `
+      <div class="table-pagination">
+        <span class="table-pagination-info">Showing ${start}–${end} of ${total.toLocaleString()}</span>
+        ${
+          totalPages > 1
+            ? `<div class="table-pagination-btns">
+                 <button type="button" class="page-btn" ${attr}="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="Previous page">&lsaquo; Prev</button>
+                 ${pages
+                   .map((p) =>
+                     p === '...'
+                       ? `<span class="page-ellipsis">&hellip;</span>`
+                       : `<button type="button" class="page-btn ${p === page ? 'active' : ''}" ${attr}="${p}" ${p === page ? 'aria-current="page"' : ''}>${p}</button>`
+                   )
+                   .join('')}
+                 <button type="button" class="page-btn" ${attr}="${page + 1}" ${page >= totalPages ? 'disabled' : ''} aria-label="Next page">Next &rsaquo;</button>
+               </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  function sortIndicator(activeKey, activeDir, colKey) {
+    if (activeKey !== colKey) return '<span class="sort-arrow muted">&#8597;</span>';
+    return activeDir === 'asc'
+      ? '<span class="sort-arrow">&#9650;</span>'
+      : '<span class="sort-arrow">&#9660;</span>';
+  }
+
   window.NIHAYA = window.NIHAYA || {};
   window.NIHAYA.ui = {
     esc,
@@ -1020,6 +1068,8 @@
     loadingStateHTML,
     errorStateHTML,
     emptyStateHTML,
+    paginationHTML,
+    sortIndicator,
     setButtonBusy,
     toast,
     openModal,
@@ -1246,6 +1296,12 @@
     prodCategory: 'All',
     prodSortKey: 'name',
     prodSortDir: 'asc',
+    prodPage: 1,
+    prodLimit: 10,
+    prodPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    prodSummary: { totalProducts: 0, publishedCount: 0, hiddenCount: 0, lowStockCount: 0 },
+    urlCategoryApplied: false,
+    searchTimer: null,
     cachedProducts: [],
     cachedCategories: [],
   };
@@ -1600,19 +1656,50 @@
   /* -------------------------------------------------------
      All Products Table View (products.html?view=all)
      ------------------------------------------------------- */
-  /** Renders the searchable, filterable, sortable All Products table for a selected category or full catalog. */
+  /** Renders the server-paginated, filterable, sortable All Products table. */
   async function renderProductsAll(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
     const { products, categories } = window.NIHAYA.services;
 
-    if (!skipFetch) {
+    if (!uiState.urlCategoryApplied) {
       const catParam = new URLSearchParams(window.location.search).get('category');
       if (catParam) uiState.prodCategory = catParam;
-      root.innerHTML = UI.loadingStateHTML('Loading products...');
+      uiState.urlCategoryApplied = true;
+    }
+
+    if (!skipFetch) {
+      if (!root.querySelector('#prod-all-search')) {
+        root.innerHTML = UI.loadingStateHTML('Loading products...');
+      }
       try {
-        const [prodList, catList] = await Promise.all([products.list(), categories.list()]);
-        uiState.cachedProducts = prodList;
+        const [prodRes, catList] = await Promise.all([
+          products.list({
+            page: uiState.prodPage,
+            limit: uiState.prodLimit,
+            q: uiState.prodSearch.trim(),
+            category: uiState.prodCategory,
+            filter: uiState.prodFilter,
+            sort: uiState.prodSortKey,
+            dir: uiState.prodSortDir,
+          }),
+          uiState.cachedCategories.length ? Promise.resolve(uiState.cachedCategories) : categories.list(),
+        ]);
+        const items = Array.isArray(prodRes) ? prodRes : prodRes.items || [];
+        uiState.cachedProducts = items;
         uiState.cachedCategories = catList;
+        uiState.prodSummary = prodRes.summary || {
+          totalProducts: items.length,
+          publishedCount: items.filter((p) => p.visibilityStatus === 'Published').length,
+          hiddenCount: items.filter((p) => p.visibilityStatus === 'Hidden').length,
+          lowStockCount: items.filter((p) => p.stock > 0 && p.stock <= 9).length,
+        };
+        uiState.prodPagination = prodRes.pagination || {
+          page: 1,
+          limit: uiState.prodLimit,
+          total: items.length,
+          totalPages: 1,
+        };
+        uiState.prodPage = uiState.prodPagination.page;
       } catch (err) {
         root.innerHTML = UI.errorStateHTML(err.message);
         root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderProductsAll(root));
@@ -1620,37 +1707,19 @@
       }
     }
 
-    const q = uiState.prodSearch.trim().toLowerCase();
-    const lowCount = uiState.cachedProducts.filter((p) => p.stock > 0 && p.stock <= 9).length;
-    const publishedCount = uiState.cachedProducts.filter((p) => (p.visibilityStatus || 'Published') === 'Published').length;
-    const hiddenCount = uiState.cachedProducts.filter((p) => p.visibilityStatus === 'Hidden').length;
-
-    const filtered = uiState.cachedProducts
-      .filter((p) => {
-        const st = UI.getStockLabel(p.stock);
-        const vis = p.visibilityStatus || (p.showOnWebsite === false ? 'Hidden' : p.stock <= 0 ? 'Out of Stock' : 'Published');
-        const matchQ = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-        const matchF =
-          uiState.prodFilter === 'All' ||
-          vis === uiState.prodFilter ||
-          st === uiState.prodFilter;
-        const matchCat = uiState.prodCategory === 'All' || p.category === uiState.prodCategory;
-        return matchQ && matchF && matchCat;
-      })
-      .sort((a, b) => {
-        const dir = uiState.prodSortDir === 'asc' ? 1 : -1;
-        if (uiState.prodSortKey === 'price' || uiState.prodSortKey === 'stock') {
-          return (a[uiState.prodSortKey] - b[uiState.prodSortKey]) * dir;
-        }
-        return String(a[uiState.prodSortKey] || '').localeCompare(String(b[uiState.prodSortKey] || '')) * dir;
-      });
+    const { totalProducts, publishedCount, hiddenCount, lowStockCount } = uiState.prodSummary;
+    const filtered = uiState.cachedProducts;
+    const activeEl = document.activeElement;
+    const wasSearching = activeEl && activeEl.id === 'prod-all-search';
+    const selStart = wasSearching ? activeEl.selectionStart : null;
+    const selEnd = wasSearching ? activeEl.selectionEnd : null;
 
     root.innerHTML = `
       <div class="page-stack">
         <section class="hero-banner">
           <div>
             <h1>All products</h1>
-            <p>${uiState.cachedProducts.length} products across ${uiState.cachedCategories.length} categories &middot; ${publishedCount} published &middot; ${hiddenCount} hidden${uiState.prodCategory !== 'All' ? ` &middot; Filtered: ${UI.esc(uiState.prodCategory)}` : ''}</p>
+            <p>${totalProducts} products across ${uiState.cachedCategories.length} categories &middot; ${publishedCount} published &middot; ${hiddenCount} hidden${uiState.prodCategory !== 'All' ? ` &middot; Filtered: ${UI.esc(uiState.prodCategory)}` : ''}</p>
           </div>
           <div class="hero-controls">
             <div class="hero-search">
@@ -1662,9 +1731,9 @@
         </section>
 
         <section class="grid-3">
-          <div class="card kpi-card"><span class="chip">Total products</span><p class="kpi-value">${uiState.cachedProducts.length}</p></div>
+          <div class="card kpi-card"><span class="chip">Total products</span><p class="kpi-value">${totalProducts}</p></div>
           <div class="card kpi-card"><span class="chip">Published on shop</span><p class="kpi-value">${publishedCount}</p></div>
-          <div class="card kpi-card"><span class="chip">Hidden / Low stock</span><p class="kpi-value">${hiddenCount} / ${lowCount}</p></div>
+          <div class="card kpi-card"><span class="chip">Hidden / Low stock</span><p class="kpi-value">${hiddenCount} / ${lowStockCount}</p></div>
         </section>
 
         <section class="card">
@@ -1688,10 +1757,10 @@
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th class="sortable" data-psort="name">PRODUCT</th>
-                  <th>CATEGORY</th>
-                  <th class="sortable" data-psort="price">PRICE</th>
-                  <th class="sortable" data-psort="stock">STOCK</th>
+                  <th class="sortable" data-psort="name">PRODUCT ${UI.sortIndicator(uiState.prodSortKey, uiState.prodSortDir, 'name')}</th>
+                  <th class="sortable" data-psort="category">CATEGORY ${UI.sortIndicator(uiState.prodSortKey, uiState.prodSortDir, 'category')}</th>
+                  <th class="sortable" data-psort="price">PRICE ${UI.sortIndicator(uiState.prodSortKey, uiState.prodSortDir, 'price')}</th>
+                  <th class="sortable" data-psort="stock">STOCK ${UI.sortIndicator(uiState.prodSortKey, uiState.prodSortDir, 'stock')}</th>
                   <th>VISIBILITY</th>
                   <th class="text-right">ACTION</th>
                 </tr>
@@ -1709,7 +1778,7 @@
                               : vis === 'Out of Stock'
                               ? 'vis-out'
                               : 'vis-hidden';
-                          const initial = (p.name[0] || 'P').toUpperCase();
+                          const initial = UI.esc((p.name[0] || 'P').toUpperCase());
                           return `
                             <tr>
                               <td>
@@ -1738,30 +1807,38 @@
               </tbody>
             </table>
           </div>
+          ${UI.paginationHTML(Object.assign({}, uiState.prodPagination, { attr: 'data-prod-page' }))}
         </section>
       </div>
     `;
 
-    root.querySelector('#prod-all-search').addEventListener('input', (e) => {
+    const searchInput = root.querySelector('#prod-all-search');
+    if (wasSearching && searchInput) {
+      searchInput.focus();
+      if (selStart !== null && selEnd !== null) searchInput.setSelectionRange(selStart, selEnd);
+    }
+
+    searchInput?.addEventListener('input', (e) => {
       uiState.prodSearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderProductsAll(root, true);
-      const next = document.getElementById('prod-all-search');
-      if (next) {
-        next.focus();
-        next.setSelectionRange(pos, pos);
-      }
+      uiState.prodPage = 1;
+      clearTimeout(uiState.searchTimer);
+      uiState.searchTimer = setTimeout(() => renderProductsAll(root, false), 220);
     });
 
     root.querySelector('#clear-cat-filter')?.addEventListener('click', () => {
       uiState.prodCategory = 'All';
-      window.location.href = './products.html?view=all';
+      uiState.prodPage = 1;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('category');
+      window.history.replaceState({}, '', url.toString());
+      renderProductsAll(root, false);
     });
 
     root.querySelectorAll('[data-pf]').forEach((b) =>
       b.addEventListener('click', () => {
         uiState.prodFilter = b.dataset.pf;
-        renderProductsAll(root, true);
+        uiState.prodPage = 1;
+        renderProductsAll(root, false);
       })
     );
 
@@ -1773,7 +1850,17 @@
           uiState.prodSortKey = k;
           uiState.prodSortDir = 'asc';
         }
-        renderProductsAll(root, true);
+        uiState.prodPage = 1;
+        renderProductsAll(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-prod-page]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const nextPage = Number(btn.dataset.prodPage);
+        if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage === uiState.prodPage) return;
+        uiState.prodPage = nextPage;
+        renderProductsAll(root, false);
       })
     );
 
@@ -1786,13 +1873,11 @@
         select.disabled = true;
         try {
           const updated = await products.updateVisibility(id, { visibilityStatus, showOnWebsite });
-          const idx = uiState.cachedProducts.findIndex((item) => item.id === id);
-          if (idx !== -1) uiState.cachedProducts[idx] = updated;
           UI.toast(`Visibility updated to "${updated.visibilityStatus}".`);
-          renderProductsAll(root, true);
+          renderProductsAll(root, false);
         } catch (err) {
           UI.toast(err.message || 'Failed to update product visibility.', 'error');
-          renderProductsAll(root);
+          renderProductsAll(root, false);
         }
       });
     });
@@ -2238,33 +2323,77 @@
     search: '',
     filter: 'All',
     inquiryFilter: 'All',
+    custSortKey: 'joined',
+    custSortDir: 'desc',
+    inqSortKey: 'date',
+    inqSortDir: 'desc',
+    custPage: 1,
+    inqPage: 1,
+    limit: 10,
+    searchTimer: null,
     cachedItems: [],
     cachedSummary: { totalCustomers: 0, newThisMonth: 0, repeatCustomers: 0 },
+    custPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
     cachedInquiries: [],
     cachedInquirySummary: { totalInquiries: 0, unreadCount: 0, resolvedCount: 0 },
+    inqPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
   };
 
-  /** Renders the Customers list page with email search, KPI cards, status filter pills, and Customer Inquiries. */
+  /** Renders the Customers & Inquiries page with server-side pagination, filtering, and sorting. */
   async function renderCustomers(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
     const { customers, inquiries } = window.NIHAYA.services;
 
     if (!skipFetch) {
-      root.innerHTML = UI.loadingStateHTML('Loading customers & inquiries...');
+      if (!root.querySelector('#cust-search-input')) {
+        root.innerHTML = UI.loadingStateHTML('Loading customers & inquiries...');
+      }
       try {
-        const [res, inqRes] = await Promise.all([customers.list(), inquiries.list()]);
+        const [res, inqRes] = await Promise.all([
+          customers.list({
+            page: uiState.custPage,
+            limit: uiState.limit,
+            q: uiState.search.trim(),
+            status: uiState.filter,
+            sort: uiState.custSortKey,
+            dir: uiState.custSortDir,
+          }),
+          inquiries.list({
+            page: uiState.inqPage,
+            limit: uiState.limit,
+            q: uiState.search.trim(),
+            status: uiState.inquiryFilter,
+            sort: uiState.inqSortKey,
+            dir: uiState.inqSortDir,
+          }),
+        ]);
         uiState.cachedItems = res.items || [];
         uiState.cachedSummary = res.summary || {
           totalCustomers: uiState.cachedItems.length,
-          newThisMonth: uiState.cachedItems.filter((c) => c.status === 'New').length,
+          newThisMonth: 0,
           repeatCustomers: uiState.cachedItems.filter((c) => c.orders >= 2).length,
         };
+        uiState.custPagination = res.pagination || {
+          page: 1,
+          limit: uiState.limit,
+          total: uiState.cachedItems.length,
+          totalPages: 1,
+        };
+        uiState.custPage = uiState.custPagination.page;
+
         uiState.cachedInquiries = inqRes.items || [];
         uiState.cachedInquirySummary = inqRes.summary || {
           totalInquiries: uiState.cachedInquiries.length,
           unreadCount: uiState.cachedInquiries.filter((i) => i.status === 'Unread').length,
           resolvedCount: uiState.cachedInquiries.filter((i) => i.status === 'Resolved').length,
         };
+        uiState.inqPagination = inqRes.pagination || {
+          page: 1,
+          limit: uiState.limit,
+          total: uiState.cachedInquiries.length,
+          totalPages: 1,
+        };
+        uiState.inqPage = uiState.inqPagination.page;
       } catch (err) {
         root.innerHTML = UI.errorStateHTML(err.message);
         root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderCustomers(root));
@@ -2272,25 +2401,14 @@
       }
     }
 
-    const q = uiState.search.trim().toLowerCase();
-    const filtered = uiState.cachedItems.filter((c) => {
-      const matchQ = !q || c.email.toLowerCase().includes(q) || c.name.toLowerCase().includes(q);
-      const matchF = uiState.filter === 'All' || c.status === uiState.filter;
-      return matchQ && matchF;
-    });
-
-    const filteredInquiries = uiState.cachedInquiries.filter((inq) => {
-      const matchQ =
-        !q ||
-        inq.email.toLowerCase().includes(q) ||
-        inq.name.toLowerCase().includes(q) ||
-        inq.message.toLowerCase().includes(q);
-      const matchF = uiState.inquiryFilter === 'All' || inq.status === uiState.inquiryFilter;
-      return matchQ && matchF;
-    });
-
+    const filtered = uiState.cachedItems;
+    const filteredInquiries = uiState.cachedInquiries;
     const { totalCustomers, newThisMonth, repeatCustomers } = uiState.cachedSummary;
     const { unreadCount } = uiState.cachedInquirySummary;
+    const activeEl = document.activeElement;
+    const wasSearching = activeEl && activeEl.id === 'cust-search-input';
+    const selStart = wasSearching ? activeEl.selectionStart : null;
+    const selEnd = wasSearching ? activeEl.selectionEnd : null;
 
     root.innerHTML = `
       <div class="page-stack">
@@ -2302,7 +2420,7 @@
           <div class="hero-controls">
             <div class="hero-search">
               <i data-lucide="search"></i>
-              <input id="cust-search-input" type="text" value="${UI.esc(uiState.search)}" placeholder="Search by email" />
+              <input id="cust-search-input" type="text" value="${UI.esc(uiState.search)}" placeholder="Search customers or inquiries" />
             </div>
           </div>
         </section>
@@ -2327,10 +2445,10 @@
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th>CUSTOMER</th>
-                  <th>EMAIL</th>
-                  <th>ORDERS</th>
-                  <th>TOTAL SPENT</th>
+                  <th class="sortable" data-csort="name">CUSTOMER ${UI.sortIndicator(uiState.custSortKey, uiState.custSortDir, 'name')}</th>
+                  <th class="sortable" data-csort="email">EMAIL ${UI.sortIndicator(uiState.custSortKey, uiState.custSortDir, 'email')}</th>
+                  <th class="sortable" data-csort="orders">ORDERS ${UI.sortIndicator(uiState.custSortKey, uiState.custSortDir, 'orders')}</th>
+                  <th class="sortable" data-csort="spent">TOTAL SPENT ${UI.sortIndicator(uiState.custSortKey, uiState.custSortDir, 'spent')}</th>
                   <th>STATUS</th>
                   <th class="text-right">ACTION</th>
                 </tr>
@@ -2338,7 +2456,7 @@
               <tbody>
                 ${
                   filtered.length === 0
-                    ? `<tr><td colspan="6">${UI.emptyStateHTML('No customers match your search', 'Try a different email or status filter.')}</td></tr>`
+                    ? `<tr><td colspan="6">${UI.emptyStateHTML('No customers match your search', 'Try a different search or status filter.')}</td></tr>`
                     : filtered
                         .map(
                           (c) => `
@@ -2363,6 +2481,7 @@
               </tbody>
             </table>
           </div>
+          ${UI.paginationHTML(Object.assign({}, uiState.custPagination, { attr: 'data-cust-page' }))}
         </section>
 
         <section class="card">
@@ -2379,11 +2498,11 @@
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th>SENDER</th>
+                  <th class="sortable" data-iqsort="name">SENDER ${UI.sortIndicator(uiState.inqSortKey, uiState.inqSortDir, 'name')}</th>
                   <th>EMAIL</th>
                   <th>MESSAGE</th>
-                  <th>DATE</th>
-                  <th>STATUS</th>
+                  <th class="sortable" data-iqsort="date">DATE ${UI.sortIndicator(uiState.inqSortKey, uiState.inqSortDir, 'date')}</th>
+                  <th class="sortable" data-iqsort="status">STATUS ${UI.sortIndicator(uiState.inqSortKey, uiState.inqSortDir, 'status')}</th>
                   <th class="text-right">ACTION</th>
                 </tr>
               </thead>
@@ -2417,32 +2536,82 @@
               </tbody>
             </table>
           </div>
+          ${UI.paginationHTML(Object.assign({}, uiState.inqPagination, { attr: 'data-inq-page' }))}
         </section>
       </div>
     `;
 
-    root.querySelector('#cust-search-input').addEventListener('input', (e) => {
+    const searchInput = root.querySelector('#cust-search-input');
+    if (wasSearching && searchInput) {
+      searchInput.focus();
+      if (selStart !== null && selEnd !== null) searchInput.setSelectionRange(selStart, selEnd);
+    }
+
+    searchInput?.addEventListener('input', (e) => {
       uiState.search = e.target.value;
-      const pos = e.target.selectionStart;
-      renderCustomers(root, true);
-      const next = document.getElementById('cust-search-input');
-      if (next) {
-        next.focus();
-        next.setSelectionRange(pos, pos);
-      }
+      uiState.custPage = 1;
+      uiState.inqPage = 1;
+      clearTimeout(uiState.searchTimer);
+      uiState.searchTimer = setTimeout(() => renderCustomers(root, false), 220);
     });
 
     root.querySelectorAll('[data-cf]').forEach((b) =>
       b.addEventListener('click', () => {
         uiState.filter = b.dataset.cf;
-        renderCustomers(root, true);
+        uiState.custPage = 1;
+        renderCustomers(root, false);
       })
     );
 
     root.querySelectorAll('[data-iqf]').forEach((b) =>
       b.addEventListener('click', () => {
         uiState.inquiryFilter = b.dataset.iqf;
-        renderCustomers(root, true);
+        uiState.inqPage = 1;
+        renderCustomers(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-csort]').forEach((th) =>
+      th.addEventListener('click', () => {
+        const k = th.dataset.csort;
+        if (uiState.custSortKey === k) uiState.custSortDir = uiState.custSortDir === 'asc' ? 'desc' : 'asc';
+        else {
+          uiState.custSortKey = k;
+          uiState.custSortDir = k === 'orders' || k === 'spent' ? 'desc' : 'asc';
+        }
+        uiState.custPage = 1;
+        renderCustomers(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-iqsort]').forEach((th) =>
+      th.addEventListener('click', () => {
+        const k = th.dataset.iqsort;
+        if (uiState.inqSortKey === k) uiState.inqSortDir = uiState.inqSortDir === 'asc' ? 'desc' : 'asc';
+        else {
+          uiState.inqSortKey = k;
+          uiState.inqSortDir = k === 'date' ? 'desc' : 'asc';
+        }
+        uiState.inqPage = 1;
+        renderCustomers(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-cust-page]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const nextPage = Number(btn.dataset.custPage);
+        if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage === uiState.custPage) return;
+        uiState.custPage = nextPage;
+        renderCustomers(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-inq-page]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const nextPage = Number(btn.dataset.inqPage);
+        if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage === uiState.inqPage) return;
+        uiState.inqPage = nextPage;
+        renderCustomers(root, false);
       })
     );
 
@@ -3067,9 +3236,23 @@
   const uiState = {
     search: '',
     filter: 'All',
+    paymentFilter: 'All',
+    sortKey: 'date',
+    sortDir: 'desc',
+    page: 1,
+    limit: 10,
+    searchTimer: null,
     urlSearchApplied: false,
     cachedItems: [],
-    cachedSummary: { totalOrders: 0, processingCount: 0, deliveredCount: 0 },
+    cachedSummary: {
+      totalOrders: 0,
+      pendingCount: 0,
+      processingCount: 0,
+      deliveredCount: 0,
+      paidCount: 0,
+      paymentPendingCount: 0,
+    },
+    pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
   };
 
   /** Builds a readable item summary string from either `o.items` array or `o.item`. */
@@ -3083,27 +3266,52 @@
     return String(o?.item || 'No items');
   }
 
-  /** Renders the Orders page with order search, KPI cards, status filter pills, and order rows. */
+  /** Renders the Orders page with server-side pagination, sorting, order status & payment status filters. */
   async function renderOrders(root, skipFetch = false) {
     const UI = window.NIHAYA.ui;
     const { orders } = window.NIHAYA.services;
 
     if (!uiState.urlSearchApplied) {
-      const urlSearch = new URLSearchParams(window.location.search).get('search');
+      const params = new URLSearchParams(window.location.search);
+      const urlSearch = params.get('search');
+      const urlStatus = params.get('status');
+      const urlPay = params.get('paymentStatus');
       if (urlSearch) uiState.search = urlSearch;
+      if (urlStatus) uiState.filter = urlStatus;
+      if (urlPay) uiState.paymentFilter = urlPay;
       uiState.urlSearchApplied = true;
     }
 
     if (!skipFetch) {
-      root.innerHTML = UI.loadingStateHTML('Loading orders...');
+      if (!root.querySelector('#ord-search-input')) {
+        root.innerHTML = UI.loadingStateHTML('Loading orders...');
+      }
       try {
-        const res = await orders.list();
+        const res = await orders.list({
+          page: uiState.page,
+          limit: uiState.limit,
+          q: uiState.search.trim(),
+          status: uiState.filter,
+          paymentStatus: uiState.paymentFilter,
+          sort: uiState.sortKey,
+          dir: uiState.sortDir,
+        });
         uiState.cachedItems = res.items || [];
         uiState.cachedSummary = res.summary || {
           totalOrders: uiState.cachedItems.length,
+          pendingCount: uiState.cachedItems.filter((o) => o.status === 'Pending').length,
           processingCount: uiState.cachedItems.filter((o) => o.status === 'Processing').length,
           deliveredCount: uiState.cachedItems.filter((o) => o.status === 'Delivered').length,
+          paidCount: uiState.cachedItems.filter((o) => o.paymentStatus === 'Paid').length,
+          paymentPendingCount: uiState.cachedItems.filter((o) => o.paymentStatus !== 'Paid').length,
         };
+        uiState.pagination = res.pagination || {
+          page: 1,
+          limit: uiState.limit,
+          total: uiState.cachedItems.length,
+          totalPages: 1,
+        };
+        uiState.page = uiState.pagination.page;
       } catch (err) {
         root.innerHTML = UI.errorStateHTML(err.message);
         root.querySelector('[data-retry-page]')?.addEventListener('click', () => renderOrders(root));
@@ -3111,21 +3319,12 @@
       }
     }
 
-    const q = uiState.search.trim().toLowerCase();
-    const filtered = uiState.cachedItems.filter((o) => {
-      const itemText = formatOrderItemsSummary(o).toLowerCase();
-      const matchQ =
-        !q ||
-        String(o.id || '').toLowerCase().includes(q) ||
-        String(o.customerName || '').toLowerCase().includes(q) ||
-        String(o.fullCustomer || '').toLowerCase().includes(q) ||
-        String(o.email || '').toLowerCase().includes(q) ||
-        itemText.includes(q);
-      const matchF = uiState.filter === 'All' || o.status === uiState.filter;
-      return matchQ && matchF;
-    });
-
-    const { totalOrders, processingCount, deliveredCount } = uiState.cachedSummary;
+    const filtered = uiState.cachedItems;
+    const { totalOrders, processingCount, deliveredCount, paymentPendingCount, paidCount } = uiState.cachedSummary;
+    const activeEl = document.activeElement;
+    const wasSearching = activeEl && activeEl.id === 'ord-search-input';
+    const selStart = wasSearching ? activeEl.selectionStart : null;
+    const selEnd = wasSearching ? activeEl.selectionEnd : null;
 
     root.innerHTML = `
       <div class="page-stack">
@@ -3137,7 +3336,7 @@
           <div class="hero-controls">
             <div class="hero-search">
               <i data-lucide="search"></i>
-              <input id="ord-search-input" type="text" value="${UI.esc(uiState.search)}" placeholder="Search by order #" />
+              <input id="ord-search-input" type="text" value="${UI.esc(uiState.search)}" placeholder="Search order #, customer, email" />
             </div>
           </div>
         </section>
@@ -3149,12 +3348,29 @@
         </section>
 
         <section class="card">
-          <div class="card-head">
-            <span class="chip">Recent orders</span>
-            <div class="filter-pills">
-              ${['All', 'Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']
-                .map((tab) => `<button type="button" class="filter-pill ${uiState.filter === tab ? 'active' : ''}" data-of="${tab}">${tab}</button>`)
-                .join('')}
+          <div class="filter-toolbar-stack">
+            <div class="card-head" style="margin-bottom:0">
+              <span class="chip">Recent orders</span>
+              <div class="filter-pills">
+                ${['All', 'Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']
+                  .map((tab) => `<button type="button" class="filter-pill ${uiState.filter === tab ? 'active' : ''}" data-of="${tab}">${tab}</button>`)
+                  .join('')}
+              </div>
+            </div>
+            <div class="filter-row-sub">
+              <span class="filter-row-label">Payment:</span>
+              <div class="filter-pills">
+                ${[
+                  { value: 'All', label: 'All Payments' },
+                  { value: 'Payment Pending', label: `Payment Pending (${paymentPendingCount ?? 0})` },
+                  { value: 'Paid', label: `Paid (${paidCount ?? 0})` },
+                ]
+                  .map(
+                    (tab) =>
+                      `<button type="button" class="filter-pill ${uiState.paymentFilter === tab.value ? 'active' : ''}" data-opf="${tab.value}">${tab.label}</button>`
+                  )
+                  .join('')}
+              </div>
             </div>
           </div>
 
@@ -3162,20 +3378,20 @@
             <table class="figma-table">
               <thead>
                 <tr>
-                  <th>ORDER</th>
-                  <th>CUSTOMER</th>
+                  <th class="sortable" data-osort="id">ORDER ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'id')}</th>
+                  <th class="sortable" data-osort="customer">CUSTOMER ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'customer')}</th>
                   <th>ITEM</th>
-                  <th>TOTAL</th>
-                  <th>DATE</th>
-                  <th>PAYMENT</th>
-                  <th>STATUS</th>
+                  <th class="sortable" data-osort="total">TOTAL ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'total')}</th>
+                  <th class="sortable" data-osort="date">DATE ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'date')}</th>
+                  <th class="sortable" data-osort="payment">PAYMENT ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'payment')}</th>
+                  <th class="sortable" data-osort="status">STATUS ${UI.sortIndicator(uiState.sortKey, uiState.sortDir, 'status')}</th>
                   <th class="text-right">ACTION</th>
                 </tr>
               </thead>
               <tbody>
                 ${
                   filtered.length === 0
-                    ? `<tr><td colspan="8">${UI.emptyStateHTML('No matching orders', 'Try adjusting your search or status filter.')}</td></tr>`
+                    ? `<tr><td colspan="8">${UI.emptyStateHTML('No matching orders', 'Try adjusting your search, order status, or payment filter.')}</td></tr>`
                     : filtered
                         .map((o) => {
                           const payStatus = o.paymentStatus === 'Paid' ? 'Paid' : 'Payment Pending';
@@ -3209,25 +3425,59 @@
               </tbody>
             </table>
           </div>
+          ${UI.paginationHTML(Object.assign({}, uiState.pagination, { attr: 'data-ord-page' }))}
         </section>
       </div>
     `;
 
-    root.querySelector('#ord-search-input').addEventListener('input', (e) => {
+    const searchInput = root.querySelector('#ord-search-input');
+    if (wasSearching && searchInput) {
+      searchInput.focus();
+      if (selStart !== null && selEnd !== null) searchInput.setSelectionRange(selStart, selEnd);
+    }
+
+    searchInput?.addEventListener('input', (e) => {
       uiState.search = e.target.value;
-      const pos = e.target.selectionStart;
-      renderOrders(root, true);
-      const next = document.getElementById('ord-search-input');
-      if (next) {
-        next.focus();
-        next.setSelectionRange(pos, pos);
-      }
+      uiState.page = 1;
+      clearTimeout(uiState.searchTimer);
+      uiState.searchTimer = setTimeout(() => renderOrders(root, false), 220);
     });
 
     root.querySelectorAll('[data-of]').forEach((b) =>
       b.addEventListener('click', () => {
         uiState.filter = b.dataset.of;
-        renderOrders(root, true);
+        uiState.page = 1;
+        renderOrders(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-opf]').forEach((b) =>
+      b.addEventListener('click', () => {
+        uiState.paymentFilter = b.dataset.opf;
+        uiState.page = 1;
+        renderOrders(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-osort]').forEach((th) =>
+      th.addEventListener('click', () => {
+        const k = th.dataset.osort;
+        if (uiState.sortKey === k) uiState.sortDir = uiState.sortDir === 'asc' ? 'desc' : 'asc';
+        else {
+          uiState.sortKey = k;
+          uiState.sortDir = k === 'date' || k === 'total' ? 'desc' : 'asc';
+        }
+        uiState.page = 1;
+        renderOrders(root, false);
+      })
+    );
+
+    root.querySelectorAll('[data-ord-page]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const nextPage = Number(btn.dataset.ordPage);
+        if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage === uiState.page) return;
+        uiState.page = nextPage;
+        renderOrders(root, false);
       })
     );
 
