@@ -762,11 +762,14 @@ async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
   const detail = statusMessages[order.status] || `Your order status is now ${order.status}.`;
   const subject = `Order #${order.id} is now ${order.status} — NIHAYA`;
 
+  const trackingNo = String(order.trackingNumber || '').trim();
+
   const text = [
     `Hi ${order.customerName},`,
     '',
     `Your NIHAYA Order #${order.id} status has been updated to: ${order.status}`,
     detail,
+    trackingNo && !pickup ? `\nLBC Tracking Number: ${trackingNo}` : '',
     '',
     `Order Total: ${formatPeso(order.total)}`,
     trackingUrl ? `\nTrack your order: ${trackingUrl}` : '',
@@ -784,6 +787,14 @@ async function sendOrderStatusUpdateEmail({ order, trackingUrl = '' }) {
       <p>Your NIHAYA Order <strong>#${escapeHtml(order.id)}</strong> status has been updated:</p>
       <p style="padding:10px 14px;background:#f4f7f5;border-radius:8px;color:#12301f;font-weight:700;">Status: ${escapeHtml(order.status)}</p>
       <p>${escapeHtml(detail)}</p>
+      ${
+        trackingNo && !pickup
+          ? `<div style="margin:14px 0;padding:12px 14px;background:#edf7f1;border:1px solid #cce7d6;border-radius:8px;font-size:13.5px;color:#12301f;">
+               <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#0f6b36;">LBC Delivery Tracking</div>
+               <div style="margin-top:4px;"><strong>LBC Tracking #:</strong> ${escapeHtml(trackingNo)}</div>
+             </div>`
+          : ''
+      }
       ${itemsHtml ? `<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;">${itemsHtml}</table>` : ''}
       ${
         trackingUrl

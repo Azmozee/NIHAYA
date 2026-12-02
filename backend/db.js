@@ -406,6 +406,8 @@ function initSchema() {
       phone TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
       delivery_method TEXT NOT NULL DEFAULT 'Delivery (LBC)',
+      courier TEXT NOT NULL DEFAULT 'LBC',
+      tracking_number TEXT NOT NULL DEFAULT '',
       payment_method TEXT NOT NULL DEFAULT 'QRPh',
       payment_status TEXT NOT NULL DEFAULT 'Payment Pending',
       payment_verified_at TEXT,
@@ -500,6 +502,8 @@ function initSchema() {
   ensureColumn('orders', 'idempotency_key', 'TEXT');
   ensureColumn('orders', 'confirmation_email_sent_at', 'TEXT');
   ensureColumn('orders', 'delivery_method', "TEXT NOT NULL DEFAULT 'Delivery (LBC)'");
+  ensureColumn('orders', 'courier', "TEXT NOT NULL DEFAULT 'LBC'");
+  ensureColumn('orders', 'tracking_number', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('payment_settings', 'shipping_fee', 'REAL NOT NULL DEFAULT 250');
   ensureColumn('payment_settings', 'delivery_label', "TEXT NOT NULL DEFAULT 'Delivery (LBC)'");
   ensureColumn('payment_settings', 'pickup_enabled', 'INTEGER NOT NULL DEFAULT 1');
@@ -738,6 +742,8 @@ function serializeOrder(row) {
     mobile: row.phone || '',
     address: row.address || '',
     deliveryMethod: row.delivery_method || 'Delivery (LBC)',
+    courier: row.courier || 'LBC',
+    trackingNumber: row.tracking_number || '',
     paymentMethod: row.payment_method || 'QRPh',
     paymentStatus: row.payment_status || 'Payment Pending',
     paymentVerifiedAt: row.payment_verified_at || null,
@@ -772,6 +778,8 @@ function serializePublicOrderStatus(row, includeTrackingToken = false) {
     orderNumber: `#${row.id}`,
     status: row.status || 'Pending',
     deliveryMethod: row.delivery_method || 'Delivery (LBC)',
+    courier: row.courier || 'LBC',
+    trackingNumber: row.tracking_number || '',
     paymentStatus: row.payment_status || 'Payment Pending',
     paymentMethod: row.payment_method || 'QRPh',
     subtotal: Number(row.subtotal) || 0,

@@ -1949,6 +1949,8 @@ async function initOrderConfirmation() {
   const statusEl = document.getElementById("confirm-order-status");
   const payStatusEl = document.getElementById("confirm-payment-status");
   const deliveryEl = document.getElementById("confirm-delivery-method");
+  const trackingRowEl = document.getElementById("confirm-tracking-row");
+  const trackingNumEl = document.getElementById("confirm-tracking-number");
   const payEl = document.getElementById("confirm-payment-method");
   const totalEl = document.getElementById("confirm-total");
 
@@ -1977,6 +1979,15 @@ async function initOrderConfirmation() {
         if (statusEl) statusEl.textContent = live.status;
         if (payStatusEl) payStatusEl.textContent = live.paymentStatus;
         if (deliveryEl) deliveryEl.textContent = live.deliveryMethod || "Delivery (LBC)";
+        const isPickupOrder = String(live.deliveryMethod || "").toLowerCase().includes("pickup");
+        if (trackingRowEl && trackingNumEl) {
+          if (!isPickupOrder && live.trackingNumber) {
+            trackingNumEl.textContent = live.trackingNumber;
+            trackingRowEl.hidden = false;
+          } else {
+            trackingRowEl.hidden = true;
+          }
+        }
         if (payEl) payEl.textContent = live.paymentMethod;
         if (totalEl) totalEl.textContent = formatCurrency(live.total);
         if (urlOrderId && (!savedOrder || savedOrder.orderId !== urlOrderId)) {

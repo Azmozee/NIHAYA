@@ -181,6 +181,7 @@
   window.NIHAYA = window.NIHAYA || {};
   window.NIHAYA.ApiError = ApiError;
   window.NIHAYA.apiClient = {
+    buildUrl,
     request,
     get: (path, options) => request('GET', path, options),
     post: (path, body, options) => request('POST', path, Object.assign({}, options, { body })),
@@ -430,6 +431,10 @@
     async remove(id) {
       return api().del(`${cfg().ENDPOINTS.PRODUCTS}/${encodeURIComponent(id)}`);
     },
+
+    exportUrl(filters = {}) {
+      return api().buildUrl(`${cfg().ENDPOINTS.PRODUCTS}/export`, filters);
+    },
   };
 
   const categoryService = {
@@ -459,14 +464,26 @@
       return api().get(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}`);
     },
 
-    async updateStatus(id, status) {
-      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, { status });
+    async updateStatus(id, status, extra = {}) {
+      const payload = Object.assign({ status }, extra);
+      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/status`, payload);
+    },
+
+    async updateTracking(id, { courier, trackingNumber }) {
+      return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/tracking`, {
+        courier,
+        trackingNumber,
+      });
     },
 
     async updatePaymentStatus(id, paymentStatus) {
       return api().patch(`${cfg().ENDPOINTS.ORDERS}/${encodeURIComponent(id)}/payment-status`, {
         paymentStatus,
       });
+    },
+
+    exportUrl(filters = {}) {
+      return api().buildUrl(`${cfg().ENDPOINTS.ORDERS}/export`, filters);
     },
   };
 
@@ -1726,6 +1743,9 @@
               <i data-lucide="search"></i>
               <input id="prod-all-search" type="text" value="${UI.esc(uiState.prodSearch)}" placeholder="Search by product name" />
             </div>
+            <button type="button" id="prod-export-csv-btn" class="btn-hero-outline">
+              <i data-lucide="download"></i> Export CSV
+            </button>
             <a href="./add-product.html" class="btn-hero-green">Add Product</a>
           </div>
         </section>
@@ -1823,6 +1843,16 @@
       uiState.prodPage = 1;
       clearTimeout(uiState.searchTimer);
       uiState.searchTimer = setTimeout(() => renderProductsAll(root, false), 220);
+    });
+
+    root.querySelector('#prod-export-csv-btn')?.addEventListener('click', () => {
+      const url = products.exportUrl({
+        q: uiState.prodSearch.trim(),
+        category: uiState.prodCategory,
+        filter: uiState.prodFilter,
+      });
+      window.location.href = url;
+      UI.toast('Exporting inventory CSV...');
     });
 
     root.querySelector('#clear-cat-filter')?.addEventListener('click', () => {
@@ -3338,6 +3368,9 @@
               <i data-lucide="search"></i>
               <input id="ord-search-input" type="text" value="${UI.esc(uiState.search)}" placeholder="Search order #, customer, email" />
             </div>
+            <button type="button" id="ord-export-csv-btn" class="btn-hero-outline">
+              <i data-lucide="download"></i> Export CSV
+            </button>
           </div>
         </section>
 
@@ -3441,6 +3474,16 @@
       uiState.page = 1;
       clearTimeout(uiState.searchTimer);
       uiState.searchTimer = setTimeout(() => renderOrders(root, false), 220);
+    });
+
+    root.querySelector('#ord-export-csv-btn')?.addEventListener('click', () => {
+      const url = orders.exportUrl({
+        q: uiState.search.trim(),
+        status: uiState.filter,
+        paymentStatus: uiState.paymentFilter,
+      });
+      window.location.href = url;
+      UI.toast('Exporting orders CSV...');
     });
 
     root.querySelectorAll('[data-of]').forEach((b) =>
@@ -3589,6 +3632,111 @@
       };
       const nextAction = nextStepMap[o.status] || { next: 'Shipped', label: 'Mark as Shipped' };
 
+      const isPickupOrder = String(o.deliveryMethod || '').toLowerCase().includes('pickup');
+
+      const printOrderSlip = (orderObj) => {
+        let sheet = document.getElementById('nihaya-print-sheet');
+        if (!sheet) {
+          sheet = document.createElement('div');
+          sheet.id = 'nihaya-print-sheet';
+          sheet.setAttribute('aria-hidden', 'true');
+          document.body.appendChild(sheet);
+        }
+        const slipItems =
+          Array.isArray(orderObj.items) && orderObj.items.length > 0
+            ? orderObj.items
+            : [{ name: orderObj.item || 'Order Item', qty: orderObj.qty || 1, price: subtotal }];
+        const slipShipping =
+          orderObj.shipping !== undefined ? Number(orderObj.shipping) : Number(orderObj.shippingFee || 0);
+        const slipSubtotal =
+          orderObj.subtotal !== undefined
+            ? Number(orderObj.subtotal)
+            : Math.max(0, Number(orderObj.total || 0) - slipShipping);
+        const slipPickup = String(orderObj.deliveryMethod || '').toLowerCase().includes('pickup');
+        const slipTracking = !slipPickup && orderObj.trackingNumber
+          ? `<p><strong>LBC Tracking #:</strong> ${UI.esc(orderObj.trackingNumber)}</p>`
+          : '';
+
+        sheet.innerHTML = `
+          <div class="print-sheet-header">
+            <div class="print-sheet-brand">
+              <h1>NIHAYA</h1>
+              <p>Cellphone and Accessories</p>
+              <p>Dolor Hotel Bldg., Vinzons Ave, Daet, Camarines Norte</p>
+            </div>
+            <div class="print-sheet-meta">
+              <p><strong>OFFICIAL RECEIPT &amp; PACKING SLIP</strong></p>
+              <p>Order #: <strong>#${UI.esc(orderObj.id)}</strong></p>
+              <p>Date: ${UI.esc(orderObj.date || new Date().toLocaleDateString('en-PH'))}</p>
+              <p>Status: ${UI.esc(orderObj.status || 'Pending')} &middot; ${UI.esc(orderObj.paymentStatus || 'Payment Pending')}</p>
+            </div>
+          </div>
+
+          <div class="print-sheet-grid">
+            <div class="print-sheet-box">
+              <h3>Customer Details</h3>
+              <p><strong>${UI.esc(orderObj.fullCustomer || orderObj.customerName || 'Customer')}</strong></p>
+              <p>Mobile: ${UI.esc(orderObj.phone || orderObj.mobile || 'Not provided')}</p>
+              <p>Email: ${UI.esc(orderObj.email || 'Not provided')}</p>
+            </div>
+            <div class="print-sheet-box">
+              <h3>${slipPickup ? 'Store Pickup Details' : 'LBC Delivery Details'}</h3>
+              <p><strong>${UI.esc(orderObj.deliveryMethod || 'Delivery (LBC)')}</strong></p>
+              <p>${UI.esc(orderObj.address || 'Not provided')}</p>
+              ${slipTracking}
+              ${orderObj.notes ? `<p>Notes: ${UI.esc(orderObj.notes)}</p>` : ''}
+            </div>
+          </div>
+
+          <table class="print-sheet-table">
+            <thead>
+              <tr>
+                <th>Item Description</th>
+                <th class="num">Qty</th>
+                <th class="num">Unit Price</th>
+                <th class="num">Line Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${slipItems
+                .map((it) => {
+                  const qty = Math.max(1, Number(it.qty ?? it.quantity) || 1);
+                  const unit = Number(it.price) || 0;
+                  return `
+                    <tr>
+                      <td>${UI.esc(it.name || 'Product')}</td>
+                      <td class="num">${qty}</td>
+                      <td class="num">${UI.formatPeso(unit)}</td>
+                      <td class="num">${UI.formatPeso(unit * qty)}</td>
+                    </tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+
+          <div class="print-sheet-totals">
+            <div class="print-sheet-totals-row">
+              <span>Subtotal</span>
+              <span>${UI.formatPeso(slipSubtotal)}</span>
+            </div>
+            <div class="print-sheet-totals-row">
+              <span>${slipPickup ? 'Store Pickup' : 'LBC Shipping Fee'}</span>
+              <span>${slipShipping === 0 ? 'Free' : UI.formatPeso(slipShipping)}</span>
+            </div>
+            <div class="print-sheet-totals-row grand">
+              <span>Grand Total</span>
+              <span>${UI.formatPeso(orderObj.total)}</span>
+            </div>
+          </div>
+
+          <div class="print-sheet-footer">
+            <span>Warranty: 3-Day Unit Replacement &middot; 1-Month Service Warranty</span>
+            <span>Printed ${UI.esc(new Date().toLocaleString('en-PH'))}</span>
+          </div>
+        `;
+        window.print();
+      };
+
       UI.openModal({
         title: `Order #${o.id}`,
         size: 'figma-order',
@@ -3639,19 +3787,38 @@
                 <span class="figma-cust-val">${UI.esc(o.email || '')}</span>
               </div>
 
-              <div class="figma-order-section">DELIVERY</div>
+              <div class="figma-order-section">${isPickupOrder ? 'STORE PICKUP' : 'LBC DELIVERY'}</div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Method</span>
                 <span class="figma-cust-val">${UI.esc(o.deliveryMethod || 'Delivery (LBC)')}</span>
               </div>
               <div class="figma-cust-row">
-                <span class="figma-cust-label">${String(o.deliveryMethod || '').toLowerCase().includes('pickup') ? 'Pickup location' : 'Address'}</span>
+                <span class="figma-cust-label">${isPickupOrder ? 'Pickup location' : 'Address'}</span>
                 <span class="figma-cust-val">${UI.esc(o.address || 'Not provided')}</span>
               </div>
               <div class="figma-cust-row">
                 <span class="figma-cust-label">Notes</span>
                 <span class="figma-cust-val">${UI.esc(o.notes || 'None')}</span>
               </div>
+              ${
+                !isPickupOrder
+                  ? `<div class="tracking-editor-card">
+                       <span class="figma-order-status-label" style="margin:0">LBC TRACKING NUMBER</span>
+                       <div class="tracking-form-row">
+                         <input
+                           id="figma-ord-tracking"
+                           type="text"
+                           maxlength="80"
+                           value="${UI.esc(o.trackingNumber || '')}"
+                           placeholder="e.g. LBC-1234-5678-9012"
+                           aria-label="LBC tracking number"
+                         />
+                         <button type="button" id="figma-ord-save-tracking" class="tracking-save-btn">Save</button>
+                       </div>
+                       <p class="tracking-hint">Included automatically in the customer&rsquo;s Shipped email &amp; order tracking page.</p>
+                     </div>`
+                  : ''
+              }
 
               <div class="figma-order-section">PAYMENT</div>
               <div class="figma-cust-row">
@@ -3705,6 +3872,9 @@
             </div>
 
             <div class="figma-cust-actions">
+              <button type="button" id="figma-ord-print-btn" class="btn-outline btn-print-slip">
+                <i data-lucide="printer"></i> Print Slip
+              </button>
               <button type="button" class="btn-outline" data-modal-close>Close</button>
               <button type="button" id="figma-ord-primary-btn" class="btn-solid">${nextAction.label}</button>
             </div>
@@ -3712,10 +3882,19 @@
         `,
       });
 
+      const readTrackingDraft = () => {
+        if (isPickupOrder) return {};
+        const trackingEl = document.getElementById('figma-ord-tracking');
+        return {
+          courier: 'LBC',
+          trackingNumber: trackingEl ? trackingEl.value.trim() : o.trackingNumber || '',
+        };
+      };
+
       const applyStatus = async (status, triggerBtn) => {
         if (triggerBtn) UI.setButtonBusy(triggerBtn, true, 'Updating...');
         try {
-          await orders.updateStatus(o.id, status);
+          await orders.updateStatus(o.id, status, readTrackingDraft());
           UI.toast(`Order #${o.id} updated to ${status}.`);
           window.NIHAYA.app.refreshCurrentPage(true);
           openOrderModal(o.id);
@@ -3724,6 +3903,34 @@
           if (triggerBtn) UI.setButtonBusy(triggerBtn, false);
         }
       };
+
+      document.getElementById('figma-ord-save-tracking')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const btn = e.currentTarget;
+        const draft = readTrackingDraft();
+        UI.setButtonBusy(btn, true, 'Saving...');
+        try {
+          const updated = await orders.updateTracking(o.id, draft);
+          o.courier = updated.courier;
+          o.trackingNumber = updated.trackingNumber;
+          UI.toast(
+            updated.trackingNumber
+              ? `Saved LBC tracking #${updated.trackingNumber}.`
+              : 'LBC tracking number cleared.'
+          );
+          window.NIHAYA.app.refreshCurrentPage(true);
+        } catch (err) {
+          UI.toast(err.message || 'Failed to save LBC tracking number.', 'error');
+        } finally {
+          UI.setButtonBusy(btn, false);
+        }
+      });
+
+      document.getElementById('figma-ord-print-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const draft = readTrackingDraft();
+        printOrderSlip(Object.assign({}, o, draft));
+      });
 
       document.getElementById('figma-ord-pay-toggle')?.addEventListener('click', (e) => {
         e.stopPropagation();

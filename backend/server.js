@@ -645,6 +645,36 @@ function parsePagination(searchParams, { defaultLimit = 10, maxLimit = 100 } = {
   return { hasExplicit, page, limit, offset: (page - 1) * limit };
 }
 
+/** Escapes a single CSV cell safely and neutralizes spreadsheet formula injection. */
+function csvEscapeCell(value) {
+  let str = String(value ?? '').replace(/\r?\n/g, ' ');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function sendCsv(req, res, filename, headers, rows) {
+  const lines = [
+    headers.map(csvEscapeCell).join(','),
+    ...rows.map((row) => row.map(csvEscapeCell).join(',')),
+  ];
+  const csvBody = '\uFEFF' + lines.join('\r\n') + '\r\n';
+  const safeName = String(filename || 'export.csv').replace(/[^a-z0-9._-]/gi, '_');
+  res.writeHead(
+    200,
+    Object.assign(buildSecurityHeaders(req, { isApi: true }), {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${safeName}"`,
+      'Cache-Control': 'no-store',
+    })
+  );
+  res.end(csvBody);
+}
+
 /* =========================================================
    Main API Router
    ========================================================= */
@@ -1875,6 +1905,58 @@ async function handleApiRequest(req, res, parsedUrl) {
       }
     }
 
+    if (method === 'GET' && pathname === '/api/products/export') {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const sp = parsedUrl.searchParams;
+      const q = (sp.get('q') || sp.get('search') || '').trim().toLowerCase().slice(0, 120);
+      const category = (sp.get('category') || '').trim();
+      const filter = (sp.get('filter') || '').trim();
+
+      const where = [];
+      const params = [];
+      if (q) {
+        const like = `%${q}%`;
+        where.push('(LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(brand) LIKE ?)');
+        params.push(like, like, like);
+      }
+      if (category && category !== 'All') {
+        where.push('category = ?');
+        params.push(category);
+      }
+      if (filter && filter !== 'All') {
+        if (filter === 'Published') where.push("visibility_status = 'Published' AND show_on_website = 1 AND stock > 0");
+        else if (filter === 'Hidden') where.push("(visibility_status = 'Hidden' OR show_on_website = 0)");
+        else if (filter === 'Out of Stock' || filter === 'Out of stock') where.push("(visibility_status = 'Out of Stock' OR stock <= 0)");
+        else if (filter === 'Low stock') where.push('stock > 0 AND stock <= 9');
+      }
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const rows = db
+        .prepare(`SELECT * FROM products ${whereSql} ORDER BY LOWER(name) ASC`)
+        .all(...params)
+        .map(serializeProduct);
+
+      return sendCsv(
+        req,
+        res,
+        `nihaya-inventory-${getLocalDateKey()}.csv`,
+        ['Product ID', 'Name', 'Category', 'Brand', 'Price (PHP)', 'Stock', 'Sales', 'Visibility', 'Featured', 'Updated At'],
+        rows.map((p) => [
+          p.id,
+          p.name,
+          p.category,
+          p.brand,
+          p.price,
+          p.stock,
+          p.sales,
+          p.visibilityStatus,
+          p.featured ? 'Yes' : 'No',
+          p.updatedAt,
+        ])
+      );
+    }
+
     const prodVisMatch = pathname.match(/^\/api\/products\/([^/]+)\/visibility$/);
     if (method === 'PATCH' && prodVisMatch) {
       const auth = requireAdmin(req, res, { requireCsrf: true });
@@ -2091,6 +2173,108 @@ async function handleApiRequest(req, res, parsedUrl) {
       });
     }
 
+    if (method === 'GET' && pathname === '/api/orders/export') {
+      const auth = requireAdmin(req, res);
+      if (!auth) return;
+
+      const sp = parsedUrl.searchParams;
+      const q = (sp.get('q') || sp.get('search') || '').trim().toLowerCase().slice(0, 120);
+      const status = (sp.get('status') || '').trim();
+      const paymentStatus = (sp.get('paymentStatus') || '').trim();
+
+      const where = [];
+      const params = [];
+      if (q) {
+        const like = `%${q}%`;
+        where.push(
+          '(LOWER(id) LIKE ? OR LOWER(customer_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(items_json) LIKE ?)'
+        );
+        params.push(like, like, like, like);
+      }
+      if (status && status !== 'All' && ALLOWED_ORDER_STATUSES.has(status)) {
+        where.push('status = ?');
+        params.push(status);
+      }
+      if (paymentStatus && paymentStatus !== 'All' && ALLOWED_PAYMENT_STATUSES.has(paymentStatus)) {
+        where.push('payment_status = ?');
+        params.push(paymentStatus);
+      }
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const rows = db
+        .prepare(`SELECT * FROM orders ${whereSql} ORDER BY datetime(created_at) DESC`)
+        .all(...params)
+        .map(serializeOrder);
+
+      return sendCsv(
+        req,
+        res,
+        `nihaya-orders-${getLocalDateKey()}.csv`,
+        [
+          'Order ID',
+          'Date',
+          'Customer',
+          'Email',
+          'Mobile',
+          'Fulfillment',
+          'Courier',
+          'Tracking Number',
+          'Address / Location',
+          'Items',
+          'Subtotal (PHP)',
+          'Shipping (PHP)',
+          'Total (PHP)',
+          'Payment Status',
+          'Order Status',
+          'Notes',
+        ],
+        rows.map((o) => [
+          o.id,
+          o.date,
+          o.customerName,
+          o.email,
+          o.phone,
+          o.deliveryMethod,
+          String(o.deliveryMethod || '').toLowerCase().includes('pickup') ? 'Store Pickup' : 'LBC',
+          String(o.deliveryMethod || '').toLowerCase().includes('pickup') ? '' : o.trackingNumber,
+          o.address,
+          o.items.map((i) => `${i.name} x ${i.qty}`).join('; '),
+          o.subtotal,
+          o.shipping,
+          o.total,
+          o.paymentStatus,
+          o.status,
+          o.notes,
+        ])
+      );
+    }
+
+    const orderTrackingMatch = pathname.match(/^\/api\/orders\/([^/]+)\/tracking$/);
+    if (method === 'PATCH' && orderTrackingMatch) {
+      const auth = requireAdmin(req, res, { requireCsrf: true });
+      if (!auth) return;
+
+      const id = decodeURIComponent(orderTrackingMatch[1]).slice(0, 64);
+      const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      if (!existing) throw new HttpError(404, 'Order not found.');
+
+      const isPickup = String(existing.delivery_method || '').toLowerCase().includes('pickup');
+      if (isPickup) {
+        throw new HttpError(400, 'Store pickup orders do not require an LBC tracking number.');
+      }
+
+      const body = await readJsonBody(req);
+      const trackingNumber = cleanText(body.trackingNumber, 80, 'LBC tracking number');
+
+      db.prepare('UPDATE orders SET courier = ?, tracking_number = ?, updated_at = ? WHERE id = ?').run(
+        'LBC',
+        trackingNumber,
+        new Date().toISOString(),
+        id
+      );
+      const updatedRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+      return sendJson(req, res, 200, serializeOrder(updatedRow));
+    }
+
     const orderStatusMatch = pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
     if (method === 'PATCH' && orderStatusMatch) {
       const auth = requireAdmin(req, res, { requireCsrf: true });
@@ -2106,11 +2290,17 @@ async function handleApiRequest(req, res, parsedUrl) {
         throw new HttpError(400, 'Invalid order status.');
       }
 
-      db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(
-        status,
-        new Date().toISOString(),
-        id
-      );
+      const isPickup = String(existing.delivery_method || '').toLowerCase().includes('pickup');
+      const nextCourier = isPickup ? '' : 'LBC';
+      const nextTracking = isPickup
+        ? ''
+        : body.trackingNumber !== undefined
+          ? cleanText(body.trackingNumber, 80, 'LBC tracking number')
+          : existing.tracking_number || '';
+
+      db.prepare(
+        'UPDATE orders SET status = ?, courier = ?, tracking_number = ?, updated_at = ? WHERE id = ?'
+      ).run(status, nextCourier, nextTracking, new Date().toISOString(), id);
       const updatedRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
       const updatedOrder = serializeOrder(updatedRow);
       if (status !== existing.status && status !== 'Pending') {

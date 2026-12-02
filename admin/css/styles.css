@@ -2550,4 +2550,254 @@ select:disabled {
   cursor: not-allowed;
 }
 
+/* CSV Export Button & Courier Tracking Form */
+.btn-hero-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-hero-outline:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: #fff;
+}
+
+.btn-hero-outline svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tracking-editor-card {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface, #edf5f0);
+  border: 1px solid #d5e5dc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tracking-form-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.tracking-form-row select,
+.tracking-form-row input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border, #d5e5dc);
+  background: #ffffff;
+  color: var(--ink-dark, #12301f);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tracking-form-row select:focus,
+.tracking-form-row input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.tracking-save-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tracking-save-btn:hover {
+  background: var(--primary-dark);
+}
+
+.tracking-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-subtle);
+}
+
+.btn-print-slip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-print-slip svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 540px) {
+  .tracking-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Printable Order Receipt & Packing Slip (CSP-safe in-page print sheet) */
+#nihaya-print-sheet {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #nihaya-print-sheet,
+  #nihaya-print-sheet * {
+    visibility: visible;
+  }
+
+  #app-shell,
+  #modal-root,
+  #confirm-root,
+  #toast-container {
+    display: none !important;
+  }
+
+  #nihaya-print-sheet {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    padding: 20px 28px;
+    background: #ffffff;
+    color: #0b2416;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .print-sheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #045e29;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+
+  .print-sheet-brand h1 {
+    margin: 0 0 2px;
+    font-size: 20px;
+    color: #045e29;
+    letter-spacing: 0.04em;
+  }
+
+  .print-sheet-brand p,
+  .print-sheet-meta p {
+    margin: 2px 0;
+    font-size: 11.5px;
+    color: #3a5445;
+  }
+
+  .print-sheet-meta {
+    text-align: right;
+  }
+
+  .print-sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .print-sheet-box {
+    border: 1px solid #d5e5dc;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+
+  .print-sheet-box h3 {
+    margin: 0 0 6px;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #045e29;
+  }
+
+  .print-sheet-box p {
+    margin: 2px 0;
+    font-size: 12px;
+  }
+
+  .print-sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+  }
+
+  .print-sheet-table th,
+  .print-sheet-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #d5e5dc;
+    text-align: left;
+  }
+
+  .print-sheet-table th {
+    background: #edf5f0;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: #045e29;
+  }
+
+  .print-sheet-table .num {
+    text-align: right;
+  }
+
+  .print-sheet-totals {
+    margin-left: auto;
+    width: 240px;
+    font-size: 12.5px;
+  }
+
+  .print-sheet-totals-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+  }
+
+  .print-sheet-totals-row.grand {
+    border-top: 2px solid #045e29;
+    margin-top: 6px;
+    padding-top: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #045e29;
+  }
+
+  .print-sheet-footer {
+    margin-top: 20px;
+    padding-top: 10px;
+    border-top: 1px dashed #b9d4c4;
+    font-size: 11px;
+    color: #4f6b5b;
+    display: flex;
+    justify-content: space-between;
+  }
+}
+
+
 
