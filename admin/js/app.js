@@ -1946,6 +1946,93 @@
     let showOnWebsite = editing ? Boolean(editing.showOnWebsite) && visibilityStatus !== 'Hidden' : true;
     const selectedCategory = editing?.category || catList[0]?.name || 'Cellphone';
     const sp = editing?.specs || {};
+    const specDraft = Object.assign({}, sp);
+
+    const SPEC_TEMPLATES = {
+      cellphone: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Samsung' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. Galaxy A55 5G' },
+        { key: 'ram', label: 'RAM', placeholder: 'e.g. 8 GB' },
+        { key: 'storage', label: 'Storage', placeholder: 'e.g. 256 GB' },
+        { key: 'display', label: 'Display', placeholder: 'e.g. 6.6-inch Super AMOLED' },
+        { key: 'battery', label: 'Battery', placeholder: 'e.g. 5,000 mAh' },
+        { key: 'camera', label: 'Camera', placeholder: 'e.g. 50 MP Triple + 32 MP Selfie' },
+        { key: 'color', label: 'Color', placeholder: 'e.g. Awesome Navy' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 1 year official warranty' },
+      ],
+      laptop: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Lenovo' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. IdeaPad Slim 3' },
+        { key: 'processor', label: 'Processor', placeholder: 'e.g. Intel Core i5-13420H' },
+        { key: 'ram', label: 'RAM', placeholder: 'e.g. 16 GB DDR5' },
+        { key: 'storage', label: 'Storage', placeholder: 'e.g. 512 GB NVMe SSD' },
+        { key: 'display', label: 'Display', placeholder: 'e.g. 15.6-inch FHD IPS' },
+        { key: 'graphics', label: 'Graphics', placeholder: 'e.g. Intel UHD / RTX 4050' },
+        { key: 'os', label: 'Operating System', placeholder: 'e.g. Windows 11 Home' },
+        { key: 'battery', label: 'Battery', placeholder: 'e.g. 47 Wh (up to 8 hrs)' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 1 year service warranty' },
+      ],
+      airbuds: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Apple / Soundcore' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. AirPods Pro 2' },
+        { key: 'driver', label: 'Driver Size', placeholder: 'e.g. 11 mm dynamic driver' },
+        { key: 'anc', label: 'Noise Cancellation (ANC)', placeholder: 'e.g. Active Noise Cancellation' },
+        { key: 'connectivity', label: 'Connectivity', placeholder: 'e.g. Bluetooth 5.3' },
+        { key: 'batteryLife', label: 'Battery Life', placeholder: 'e.g. 6 hrs (30 hrs with case)' },
+        { key: 'chargingPort', label: 'Charging Port', placeholder: 'e.g. USB-C / Wireless' },
+        { key: 'waterResistance', label: 'Water Resistance', placeholder: 'e.g. IPX4 splash resistant' },
+        { key: 'color', label: 'Color', placeholder: 'e.g. White' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 1 month store warranty' },
+      ],
+      charger: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Anker / UGREEN' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. Nexode 65W GaN' },
+        { key: 'wattage', label: 'Output Wattage', placeholder: 'e.g. 65W Max' },
+        { key: 'ports', label: 'Ports', placeholder: 'e.g. 2x USB-C, 1x USB-A' },
+        { key: 'protocol', label: 'Fast-Charge Protocol', placeholder: 'e.g. PD 3.0 / PPS / QC 4.0' },
+        { key: 'cableIncluded', label: 'Cable Included', placeholder: 'e.g. 1.5m USB-C to USB-C (100W)' },
+        { key: 'compatibility', label: 'Compatibility', placeholder: 'e.g. Phones, Tablets, USB-C Laptops' },
+        { key: 'color', label: 'Color', placeholder: 'e.g. Space Gray' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 3 months replacement' },
+      ],
+      powerbank: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Romoss / Anker' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. PowerCore 20K' },
+        { key: 'capacity', label: 'Capacity (mAh)', placeholder: 'e.g. 20,000 mAh' },
+        { key: 'outputWattage', label: 'Output Wattage', placeholder: 'e.g. 22.5W / 30W PD' },
+        { key: 'ports', label: 'Output Ports', placeholder: 'e.g. 2x USB-A, 1x USB-C' },
+        { key: 'inputPort', label: 'Input Port', placeholder: 'e.g. USB-C 18W Fast Recharge' },
+        { key: 'weight', label: 'Weight', placeholder: 'e.g. 350 g' },
+        { key: 'color', label: 'Color', placeholder: 'e.g. Matte Black' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 3 months warranty' },
+      ],
+      default: [
+        { key: 'brand', label: 'Brand', placeholder: 'e.g. Brand name' },
+        { key: 'model', label: 'Model', placeholder: 'e.g. Model number' },
+        { key: 'compatibility', label: 'Compatibility', placeholder: 'e.g. Universal / iOS & Android' },
+        { key: 'material', label: 'Material', placeholder: 'e.g. Aluminum / Silicone' },
+        { key: 'dimensions', label: 'Dimensions', placeholder: 'e.g. 120 x 65 x 15 mm' },
+        { key: 'weight', label: 'Weight', placeholder: 'e.g. 150 g' },
+        { key: 'color', label: 'Color', placeholder: 'e.g. Black' },
+        { key: 'warranty', label: 'Warranty', placeholder: 'e.g. 1 month store warranty' },
+      ],
+    };
+
+    function resolveSpecTemplate(categoryName) {
+      const norm = String(categoryName || '').toLowerCase();
+      if (norm.includes('phone') || norm.includes('mobile') || norm.includes('tablet')) return SPEC_TEMPLATES.cellphone;
+      if (norm.includes('laptop') || norm.includes('notebook') || norm.includes('computer')) return SPEC_TEMPLATES.laptop;
+      if (norm.includes('bud') || norm.includes('ear') || norm.includes('headphone') || norm.includes('audio')) return SPEC_TEMPLATES.airbuds;
+      if (norm.includes('powerbank') || norm.includes('power bank')) return SPEC_TEMPLATES.powerbank;
+      if (norm.includes('charger') || norm.includes('adapter') || norm.includes('cable')) return SPEC_TEMPLATES.charger;
+      return SPEC_TEMPLATES.default;
+    }
+
+    function formatFallbackSpecLabel(key) {
+      return String(key || '')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+    }
 
     /** Validates and reads an image file (PNG/JPG/WebP up to 5 MB) as a data URL. */
     function readImageFile(file, onLoaded) {
@@ -2062,18 +2149,10 @@
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
                   <strong style="font-size:15px;color:var(--primary)">Specifications</strong>
                   <span id="ap-spec-chip" class="chip" style="font-size:11.5px;padding:3px 10px">${UI.esc(selectedCategory)}</span>
+                  <span style="font-size:11.5px;color:var(--ink-subtle)">Fields adapt to category</span>
                 </div>
 
-                <div class="form-grid-2">
-                  <div><label class="field-label">Brand</label><input name="brand" class="figma-input" value="${UI.esc(sp.brand || '')}" placeholder="e.g. Samsung" /></div>
-                  <div><label class="field-label">Model</label><input name="model" class="figma-input" value="${UI.esc(sp.model || '')}" placeholder="e.g. Galaxy S24" /></div>
-                  <div><label class="field-label">RAM</label><input name="ram" class="figma-input" value="${UI.esc(sp.ram || '')}" placeholder="e.g. 8 GB" /></div>
-                  <div><label class="field-label">Storage</label><input name="storage" class="figma-input" value="${UI.esc(sp.storage || '')}" placeholder="e.g. 256 GB" /></div>
-                  <div><label class="field-label">Display</label><input name="display" class="figma-input" value="${UI.esc(sp.display || '')}" placeholder="e.g. 6.2-inch AMOLED" /></div>
-                  <div><label class="field-label">Battery</label><input name="battery" class="figma-input" value="${UI.esc(sp.battery || '')}" placeholder="e.g. 4,000 mAh" /></div>
-                  <div><label class="field-label">Color</label><input name="color" class="figma-input" value="${UI.esc(sp.color || '')}" placeholder="e.g. Phantom Black" /></div>
-                  <div><label class="field-label">Warranty</label><input name="warranty" class="figma-input" value="${UI.esc(sp.warranty || '')}" placeholder="e.g. 1 year" /></div>
-                </div>
+                <div id="ap-spec-fields" class="form-grid-2"></div>
               </div>
             </div>
           </div>
@@ -2090,8 +2169,47 @@
       </div>
     `;
 
+    function renderSpecFields(categoryName) {
+      const container = document.getElementById('ap-spec-fields');
+      const chip = document.getElementById('ap-spec-chip');
+      if (chip) chip.textContent = categoryName;
+      if (!container) return;
+
+      const template = resolveSpecTemplate(categoryName);
+      const renderedKeys = new Set(template.map((f) => f.key));
+      const extraExistingFields = Object.entries(sp)
+        .filter(([k, v]) => !renderedKeys.has(k) && String(v || '').trim() !== '')
+        .map(([k]) => ({ key: k, label: formatFallbackSpecLabel(k), placeholder: '' }));
+
+      const fields = template.concat(extraExistingFields);
+      container.innerHTML = fields
+        .map(
+          (f) => `
+          <div>
+            <label class="field-label" for="ap-spec-${UI.esc(f.key)}">${UI.esc(f.label)}</label>
+            <input
+              id="ap-spec-${UI.esc(f.key)}"
+              name="spec_${UI.esc(f.key)}"
+              data-spec-key="${UI.esc(f.key)}"
+              class="figma-input"
+              value="${UI.esc(specDraft[f.key] || '')}"
+              placeholder="${UI.esc(f.placeholder || '')}"
+            />
+          </div>`
+        )
+        .join('');
+
+      container.querySelectorAll('[data-spec-key]').forEach((input) => {
+        input.addEventListener('input', (ev) => {
+          specDraft[input.dataset.specKey] = ev.target.value;
+        });
+      });
+    }
+
+    renderSpecFields(selectedCategory);
+
     root.querySelector('#ap-category').addEventListener('change', (e) => {
-      document.getElementById('ap-spec-chip').textContent = e.target.value;
+      renderSpecFields(e.target.value);
     });
 
     root.querySelector('#ap-featured-toggle').addEventListener('click', (e) => {
@@ -2285,6 +2403,12 @@
       e.preventDefault();
       const form = e.target;
       const fd = new FormData(form);
+      const collectedSpecs = {};
+      form.querySelectorAll('[data-spec-key]').forEach((input) => {
+        const key = input.dataset.specKey;
+        const val = String(input.value || '').trim();
+        if (key && val) collectedSpecs[key] = val;
+      });
       const payload = {
         name: String(fd.get('name') || '').trim(),
         category: fd.get('category'),
@@ -2297,16 +2421,7 @@
         gallery: galleryImages.filter(Boolean),
         description: fd.get('description'),
         boxContents: fd.get('boxContents'),
-        specs: {
-          brand: fd.get('brand'),
-          model: fd.get('model'),
-          ram: fd.get('ram'),
-          storage: fd.get('storage'),
-          display: fd.get('display'),
-          battery: fd.get('battery'),
-          color: fd.get('color'),
-          warranty: fd.get('warranty'),
-        },
+        specs: collectedSpecs,
       };
 
       const check = V.validateProduct(payload);

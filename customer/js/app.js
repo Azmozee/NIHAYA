@@ -2210,6 +2210,28 @@ async function initProductDetail() {
     const specEntries = Object.entries(product.specs || {}).filter(
       ([, v]) => String(v || "").trim() !== "",
     );
+    const SPEC_LABEL_MAP = {
+      ram: "RAM",
+      os: "OS",
+      anc: "ANC",
+      driver: "Driver Size",
+      batteryLife: "Battery Life",
+      chargingPort: "Charging Port",
+      waterResistance: "Water Resistance",
+      wattage: "Output Wattage",
+      protocol: "Fast-Charge Protocol",
+      cableIncluded: "Cable Included",
+      capacity: "Capacity (mAh)",
+      outputWattage: "Output Wattage",
+      inputPort: "Input Port",
+    };
+    const formatSpecLabel = (key) => {
+      if (SPEC_LABEL_MAP[key]) return SPEC_LABEL_MAP[key];
+      return String(key || "")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/[_-]+/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    };
     if (specEntries.length > 0) {
       extraHtml += `
         <div class="product-detail__specs">
@@ -2217,7 +2239,7 @@ async function initProductDetail() {
             .map(
               ([k, v]) => `
             <div class="product-detail__spec-item">
-              <span class="product-detail__spec-label">${escapeHtml(k)}</span>
+              <span class="product-detail__spec-label">${escapeHtml(formatSpecLabel(k))}</span>
               <span class="product-detail__spec-val">${escapeHtml(v)}</span>
             </div>
           `,

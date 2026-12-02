@@ -373,11 +373,42 @@ function cleanEmail(value, { required = true } = {}) {
 
 function cleanSpecs(rawSpecs) {
   if (!rawSpecs || typeof rawSpecs !== 'object' || Array.isArray(rawSpecs)) return {};
-  const allowedKeys = ['brand', 'model', 'ram', 'storage', 'display', 'battery', 'color', 'warranty'];
+  const allowedKeys = [
+    'brand',
+    'model',
+    'ram',
+    'storage',
+    'display',
+    'battery',
+    'camera',
+    'processor',
+    'graphics',
+    'os',
+    'driver',
+    'anc',
+    'connectivity',
+    'batteryLife',
+    'chargingPort',
+    'waterResistance',
+    'wattage',
+    'ports',
+    'protocol',
+    'cableIncluded',
+    'compatibility',
+    'capacity',
+    'outputWattage',
+    'inputPort',
+    'weight',
+    'material',
+    'dimensions',
+    'color',
+    'warranty',
+  ];
   const sanitized = {};
   for (const key of allowedKeys) {
-    if (rawSpecs[key] !== undefined) {
-      sanitized[key] = cleanText(rawSpecs[key], 120, `Specification "${key}"`);
+    if (rawSpecs[key] !== undefined && rawSpecs[key] !== null) {
+      const val = cleanText(rawSpecs[key], 120, `Specification "${key}"`);
+      if (val) sanitized[key] = val;
     }
   }
   return sanitized;
